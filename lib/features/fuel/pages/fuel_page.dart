@@ -1,18 +1,101 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
+import 'package:streak/core/express/express_page.dart';
+import 'package:streak/core/express/express_surface.dart';
+import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
-import 'package:streak/core/widgets/app_empty_state.dart';
+import 'package:streak/core/minimal/minimal_kit.dart';
+import 'package:streak/core/routing/app_navigator.dart';
+import 'package:streak/features/fuel/pages/goals_page.dart';
+import 'package:streak/features/fuel/pages/weight_page.dart';
+import 'package:streak/features/fuel/widgets/fuel_kit.dart';
+import 'package:streak/features/settings/state/settings_controller.dart';
 
-// plus: Phase 0 stub — Phase 1 replaces this with the Weight/Goals segments.
-class FuelPage extends StatelessWidget {
+/// Fuel tab shell (Streak+ phase 1): a slim segment bar switching between the
+/// implemented segments — Weight and Goals. Later phases append more segments
+/// to [_segments]; keep the bar and body swap generic.
+class FuelPage extends StatefulWidget {
   const FuelPage({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: AppEmptyState(
-          icon: LucideIcons.flame,
-          title: context.l10n.plus_fuel_empty,
-          message: context.l10n.plus_fuel_empty_sub,
+  State<FuelPage> createState() => _FuelPageState();
+}
+
+class _FuelPageState extends State<FuelPage> {
+  int _segment = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final settings = context.watch<SettingsController>();
+    final minimal = settings.isMinimalStyle;
+    final express = settings.isExpressStyle;
+
+    final segments = [
+      l10n.plus_fuel_weight_segment,
+      l10n.plus_fuel_goals_segment,
+    ];
+    final bodies = [
+      const WeightPage(),
+      const GoalsPage(),
+    ];
+
+    final segmentBar = FuelSegmentBar(
+      labels: segments,
+      index: _segment,
+      onChanged: (i) => setState(() => _segment = i),
+      expand: true,
+    );
+
+    final safe = context.safeInsets;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (minimal || express)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              20 + safe.left,
+              minimal ? 14 : 4,
+              20 + safe.right,
+              0,
+            ),
+            child: minimal
+                ? MinimalTitle(title: l10n.plus_fuel)
+                : ExpressHeadline(title: l10n.plus_fuel),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            20 + safe.left,
+            2,
+            20 + safe.right,
+            12,
+          ),
+          child: segmentBar,
         ),
+        Expanded(child: bodies[_segment]),
+      ],
+    );
+
+    if (express) {
+      return Scaffold(
+        appBar: expressBar(),
+        body: SafeArea(top: false, child: body),
       );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: minimal ? 52 : null,
+        title: minimal ? null : Text(l10n.plus_fuel),
+        leading: minimal && Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(LucideIcons.arrowLeft),
+                onPressed: () => AppNavigator.pop(),
+              )
+            : null,
+      ),
+      body: SafeArea(top: false, child: body),
+    );
+  }
 }
