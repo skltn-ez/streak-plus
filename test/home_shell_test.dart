@@ -47,7 +47,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StatisticsPage), findsOneWidget);
 
-    // plus: settings is a pushed route opened by the gear, not a tab.
+    // plus: the settings gear lives in the Today header only.
+    expect(find.byIcon(LucideIcons.settings), findsNothing);
+    await tester.tap(navIcon(LucideIcons.house));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(LucideIcons.settings).last);
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
