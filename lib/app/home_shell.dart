@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:streak/app/plan_page.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/app/classic_nav_bar.dart';
+import 'package:streak/core/express/express_button.dart';
 import 'package:streak/core/express/express_nav.dart';
 import 'package:streak/core/express/express_shapes.dart';
 import 'package:streak/core/express/express_surface.dart';
@@ -26,8 +28,8 @@ import 'package:streak/core/widgets/page_motion.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/features/focus/state/focus_actions.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
+import 'package:streak/features/fuel/pages/fuel_page.dart';
 import 'package:streak/features/habits/data/habit.dart';
-import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/home_page.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
@@ -36,7 +38,6 @@ import 'package:streak/features/settings/pages/settings_page.dart';
 import 'package:streak/features/settings/settings_actions.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
-import 'package:streak/features/todos/pages/todos_page.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/services/auto_sync.dart';
 import 'package:streak/services/health_steps.dart';
@@ -46,20 +47,19 @@ import 'package:streak/services/widget_action_service.dart';
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
+  // plus: settings is a pushed route now, not a tab.
   static void showSettings() {
     AppNavigator.key.currentState?.popUntil((route) => route.isFirst);
-    _toSettings.value++;
+    AppNavigator.push(const SettingsPage());
   }
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
-enum _Tab { today, todos, plan, stats, settings }
+enum _Tab { today, plan, fuel, insights }
 
 final _paneTab = ValueNotifier(_Tab.today);
-
-final _toSettings = ValueNotifier(0);
 
 class _HomeShellState extends State<HomeShell>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin, ShortcutHost {
@@ -72,11 +72,7 @@ class _HomeShellState extends State<HomeShell>
           AppShortcut.values[AppShortcut.tab1.index + i]: () => _goTo(i),
         AppShortcut.nextTab: () => _step(1),
         AppShortcut.previousTab: () => _step(-1),
-        AppShortcut.settings: () {
-          if (_tabsNow.contains(_Tab.settings)) {
-            _select(_tabsNow, _Tab.settings);
-          }
-        },
+        AppShortcut.settings: HomeShell.showSettings,
       };
 
   void _goTo(int index) {
@@ -109,7 +105,6 @@ class _HomeShellState extends State<HomeShell>
       value: 1,
     );
     WidgetsBinding.instance.addObserver(this);
-    _toSettings.addListener(_openSettings);
     final focus = context.read<FocusController>();
     final habits = context.read<HabitsController>();
     final todos = context.read<TodosController>();
@@ -182,7 +177,6 @@ class _HomeShellState extends State<HomeShell>
     AutoSync.stop();
     _swap.dispose();
     _compact.dispose();
-    _toSettings.removeListener(_openSettings);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -201,14 +195,6 @@ class _HomeShellState extends State<HomeShell>
     AppNavigator.clearPane();
     _compact.value = false;
     _swap.forward(from: 0);
-  }
-
-  void _openSettings() {
-    setState(() {
-      _visited.add(_Tab.settings);
-      _tab = _Tab.settings;
-    });
-    _paneTab.value = _Tab.settings;
   }
 
   bool _onScroll(ScrollUpdateNotification note) {
@@ -341,16 +327,20 @@ class _HomeShellState extends State<HomeShell>
       return _guard(
         const [_Tab.today],
         _Tab.today,
-        const Scaffold(resizeToAvoidBottomInset: false, body: HomePage()),
+        // plus: settings gear, clear of the page AppBar below.
+        _gearOverlay(
+          context,
+          const Scaffold(resizeToAvoidBottomInset: false, body: HomePage()),
+        ),
       );
     }
     final express = settings.isExpressStyle;
+    // plus: Plan merges timeline + to-dos; settings left the tab bar.
     final tabs = [
       _Tab.today,
-      if (settings.todosEnabled) _Tab.todos,
-      if (settings.planningEnabled) _Tab.plan,
-      _Tab.stats,
-      _Tab.settings,
+      if (settings.planningEnabled || settings.todosEnabled) _Tab.plan,
+      _Tab.fuel,
+      _Tab.insights,
     ];
     final current = tabs.contains(_tab) ? _tab : _Tab.today;
     _tabsNow = tabs;
@@ -359,8 +349,11 @@ class _HomeShellState extends State<HomeShell>
       return _guard(
         tabs,
         current,
-        _SplitScaffold(
-        full: current == _Tab.stats,
+        // plus: settings gear, clear of the page AppBars below.
+        _gearOverlay(
+          context,
+          _SplitScaffold(
+        full: current == _Tab.insights,
         single: !wide,
         tablet: isTablet(context),
         rail: _rail(context, tabs, current, settings.appStyle),
@@ -373,13 +366,14 @@ class _HomeShellState extends State<HomeShell>
                 TickerMode(
                   enabled: tab == current,
                   child: _visited.contains(tab)
-                      ? _framed(context, tab)
+                      ? _pageOf(tab)
                       : const SizedBox.shrink(),
                 ),
             ],
           ),
         ),
-      ),
+          ),
+        ),
       );
     }
 
@@ -448,6 +442,12 @@ class _HomeShellState extends State<HomeShell>
                     ),
             ),
           ),
+          // plus: settings gear, clear of the page AppBars below.
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 68,
+            right: 12,
+            child: _gear(context),
+          ),
         ],
       ),
     ),
@@ -455,38 +455,78 @@ class _HomeShellState extends State<HomeShell>
   }
 }
 
-Widget _framed(BuildContext context, _Tab tab) =>
-    tab == _Tab.settings && isTablet(context)
-        ? Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: _pageOf(tab),
-            ),
-          )
-        : _pageOf(tab);
+// plus: settings left the tab bar; the gear floats at the top-right in every
+// layout, offset below the tallest page toolbar so it never covers AppBar
+// actions.
+Widget _gearOverlay(BuildContext context, Widget child) => Stack(
+      children: [
+        child,
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 68,
+          right: 12,
+          child: _gear(context),
+        ),
+      ],
+    );
+
+Widget _gear(BuildContext context) {
+  final settings = context.watch<SettingsController>();
+  final tooltip = context.l10n.plus_open_settings;
+  void open() => HomeShell.showSettings();
+  if (settings.isExpressStyle) {
+    return ExpressIconButton(
+      icon: LucideIcons.settings,
+      tooltip: tooltip,
+      onPressed: open,
+    );
+  }
+  if (settings.isMinimalStyle) {
+    return Tooltip(
+      message: tooltip,
+      child: MinimalPress(
+        onTap: open,
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: minimalRaised(context),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Icon(
+            LucideIcons.settings,
+            size: 19,
+            color: context.tokens.muted,
+          ),
+        ),
+      ),
+    );
+  }
+  return GlassIconButton(
+    icon: LucideIcons.settings,
+    tooltip: tooltip,
+    onTap: open,
+  );
+}
 
 Widget _pageOf(_Tab tab) => switch (tab) {
       _Tab.today => const HomePage(),
-      _Tab.todos => const TodosPage(),
-      _Tab.plan => const DayTimelinePage(),
-      _Tab.stats => const StatisticsPage(),
-      _Tab.settings => const SettingsPage(),
+      _Tab.plan => const PlanPage(),
+      _Tab.fuel => const FuelPage(),
+      _Tab.insights => const StatisticsPage(),
     };
 
 IconData _iconOf(_Tab tab) => switch (tab) {
       _Tab.today => LucideIcons.house,
-      _Tab.todos => LucideIcons.listChecks,
       _Tab.plan => LucideIcons.calendarClock,
-      _Tab.stats => LucideIcons.chartColumn,
-      _Tab.settings => LucideIcons.settings,
+      _Tab.fuel => LucideIcons.flame,
+      _Tab.insights => LucideIcons.chartColumn,
     };
 
 String _labelOf(BuildContext context, _Tab tab) => switch (tab) {
       _Tab.today => context.l10n.today,
-      _Tab.todos => context.l10n.todos,
       _Tab.plan => context.l10n.plan_tab,
-      _Tab.stats => context.l10n.stats,
-      _Tab.settings => context.l10n.settings,
+      _Tab.fuel => context.l10n.plus_fuel,
+      _Tab.insights => context.l10n.plus_insights,
     };
 
 class _StableMedia extends StatefulWidget {

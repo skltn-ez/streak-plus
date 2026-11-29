@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:streak/core/shortcuts/app_shortcuts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:streak/app/plan_page.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/express/express_surface.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
@@ -27,7 +28,6 @@ import 'package:streak/core/widgets/celebration_overlay.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/habits/pages/all_notes_page.dart';
-import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/habit_form_page.dart';
 import 'package:streak/features/habits/pages/note_editor_page.dart';
@@ -62,6 +62,7 @@ import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
+import 'package:streak/features/fuel/pages/fuel_page.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/widgets/morph_menu.dart';
@@ -400,11 +401,12 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
           label: context.l10n.focus,
           onTap: () => openFocus(context),
         ),
-      if (settings.planningEnabled)
+      // plus: Plan is the merged timeline + to-dos page; Fuel is the new tab.
+      if (settings.planningEnabled || settings.todosEnabled)
         'plan': (
           icon: LucideIcons.calendarClock,
-          label: context.l10n.day_timeline,
-          onTap: () => AppNavigator.push(const DayTimelinePage()),
+          label: context.l10n.plan_tab,
+          onTap: () => AppNavigator.push(const PlanPage()),
         ),
       if (settings.notesEnabled)
         'notes': (
@@ -418,9 +420,14 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
           label: context.l10n.todos,
           onTap: () => AppNavigator.push(const TodosPage()),
         ),
+      'fuel': (
+        icon: LucideIcons.flame,
+        label: context.l10n.plus_fuel,
+        onTap: () => AppNavigator.push(const FuelPage()),
+      ),
       'stats': (
         icon: LucideIcons.chartColumn,
-        label: context.l10n.stats,
+        label: context.l10n.plus_insights,
         onTap: () => AppNavigator.push(const StatisticsPage()),
       ),
       'settings': (
@@ -577,12 +584,16 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                 const SizedBox(width: 16),
               ]
             : [
-          if (minimal && !railed && !_reordering && settings.planningEnabled)
+          // plus: Plan opens the merged timeline + to-dos page.
+          if (minimal &&
+              !railed &&
+              !_reordering &&
+              (settings.planningEnabled || settings.todosEnabled))
             IconButton(
-              tooltip: context.l10n.day_timeline,
+              tooltip: context.l10n.plan_tab,
               icon: const Icon(LucideIcons.calendarClock, size: 22),
               visualDensity: VisualDensity.compact,
-              onPressed: () => AppNavigator.push(const DayTimelinePage()),
+              onPressed: () => AppNavigator.push(const PlanPage()),
             ),
           if (!_reordering && settings.notesEnabled)
             IconButton(
