@@ -25,10 +25,14 @@ class MinimalHabitList extends StatelessWidget {
     this.leaving = const {},
     this.fold,
     this.more = const [],
+    this.bottomClearance = 0,
   });
 
-  static EdgeInsets _padding(BuildContext context) =>
-      context.pagePadding(16, 8, 16, 104);
+  // plus: extra bottom padding so the Today FAB never covers the last card.
+  final double bottomClearance;
+
+  EdgeInsets _padding(BuildContext context) =>
+      context.pagePadding(16, 8, 16, 104 + bottomClearance);
 
   final List<Habit> habits;
   final HeatmapMode mode;

@@ -394,6 +394,8 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     final railed = minimal && wide;
     final bigText = MediaQuery.textScalerOf(context).scale(14) > 20;
     final classic = !minimal && !express;
+    // plus: FABs lifted over a floating bottom bar need extra list clearance.
+    final fabClearance = !wide && !minimal ? 56.0 : 0.0;
     final shortcuts = <String, MorphMenuItem>{
       if (settings.focusEnabled)
         'focus': (
@@ -439,16 +441,33 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     final shortcut = shortcuts[settings.minimalShortcut];
     return Scaffold(
       extendBodyBehindAppBar: classic,
-      floatingActionButton: express && !_reordering
-          ? Padding(
-              padding: EdgeInsets.only(bottom: wide ? 0 : 74),
-              child: ExpressFab(
-                icon: LucideIcons.plus,
-                label: context.l10n.add_habit,
-                onPressed: _openNewHabit,
-              ),
-            )
-          : null,
+      // plus: "+ New" is a bottom-right FAB above the floating nav bar;
+      // express keeps its ExpressFab, classic/minimal get style-matched ones.
+      floatingActionButton: _reordering
+          ? null
+          : express
+              ? Padding(
+                  padding: EdgeInsets.only(bottom: wide ? 0 : 74),
+                  child: ExpressFab(
+                    icon: LucideIcons.plus,
+                    label: context.l10n.add_habit,
+                    onPressed: _openNewHabit,
+                  ),
+                )
+              : classic
+                  ? Padding(
+                      // plus: lifts the FAB clear of the 64dp ClassicNavBar.
+                      padding: EdgeInsets.only(bottom: wide ? 0 : 72),
+                      child: FloatingActionButton.extended(
+                        onPressed: _openNewHabit,
+                        icon: const Icon(LucideIcons.plus, size: 20),
+                        label: Text(context.l10n.new_label),
+                      ),
+                    )
+                  : Padding(
+                      padding: EdgeInsets.only(bottom: wide ? 0 : 20),
+                      child: _MinimalNewFab(onPressed: _openNewHabit),
+                    ),
       appBar: AppBar(
         title: _reordering
             ? Text(context.l10n.reorder)
@@ -918,6 +937,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                         habits: visible,
                         mode: _mode,
                         reordering: _reordering,
+                        bottomClearance: fabClearance,
                         header: headed,
                         fold: fold,
                         more: more,
@@ -935,6 +955,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                     ? MinimalHabitList(
                         habits: visible,
                         mode: _mode,
+                        bottomClearance: fabClearance,
                         header: headed,
                         fold: fold,
                         more: more,
@@ -950,6 +971,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                         habits: visible,
                         mode: _mode,
                         reordering: _reordering,
+                        bottomClearance: fabClearance,
                         header: headed,
                         fold: fold,
                         more: more,
@@ -1428,6 +1450,45 @@ class _EmptyState extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// plus: minimal-style "+ New" FAB — a raised paper circle matching the
+// minimal kit instead of a Material FAB.
+class _MinimalNewFab extends StatelessWidget {
+  const _MinimalNewFab({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: context.l10n.add_habit,
+      child: MinimalPress(
+        onTap: onPressed,
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: minimalRaised(context),
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Icon(
+            LucideIcons.plus,
+            size: 24,
+            color: context.colors.onSurface,
           ),
         ),
       ),

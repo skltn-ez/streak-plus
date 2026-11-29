@@ -34,11 +34,14 @@ class ClassicHabitList extends StatelessWidget {
     this.leaving = const {},
     this.fold,
     this.more = const [],
+    this.bottomClearance = 0,
   });
 
   final List<Habit> habits;
   final HeatmapMode mode;
   final bool reordering;
+  // plus: extra bottom padding so the Today FAB never covers the last card.
+  final double bottomClearance;
   final Set<String> leaving;
   final Widget header;
   final Widget? fold;
@@ -72,7 +75,7 @@ class ClassicHabitList extends StatelessWidget {
         16,
         8 + MediaQuery.paddingOf(context).top,
         16,
-        104,
+        104 + bottomClearance,
       ),
       cell: (context, extra, slot, spot) {
         final habit = (extra ? more : habits)[slot];
@@ -122,7 +125,7 @@ class ClassicHabitList extends StatelessWidget {
         16,
         8 + MediaQuery.paddingOf(context).top,
         16,
-        104,
+        104 + bottomClearance,
       ),
       itemCount: habits.length + (fold == null ? 0 : 1 + more.length),
       buildDefaultDragHandles: false,

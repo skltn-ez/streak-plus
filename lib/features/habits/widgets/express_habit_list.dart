@@ -33,11 +33,14 @@ class ExpressHabitList extends StatelessWidget {
     this.leaving = const {},
     this.fold,
     this.more = const [],
+    this.bottomClearance = 0,
   });
 
   final List<Habit> habits;
   final HeatmapMode mode;
   final bool reordering;
+  // plus: extra bottom padding so the Today FAB never covers the last card.
+  final double bottomClearance;
   final Widget header;
   final Widget? fold;
   final List<Habit> more;
@@ -66,7 +69,7 @@ class ExpressHabitList extends StatelessWidget {
       fold: fold,
       moreCount: more.length,
       gap: Express.groupGap,
-      padding: context.pagePadding(16, 4, 16, 128),
+      padding: context.pagePadding(16, 4, 16, 128 + bottomClearance),
       cell: (context, extra, slot, spot) {
         final habit = (extra ? more : habits)[slot];
         final radius = spot.corners(
@@ -112,7 +115,7 @@ class ExpressHabitList extends StatelessWidget {
 
   Widget _list(BuildContext context) {
     return ReorderableListView.builder(
-      padding: context.pagePadding(16, 4, 16, 128),
+      padding: context.pagePadding(16, 4, 16, 128 + bottomClearance),
       itemCount: habits.length + (fold == null ? 0 : 1 + more.length),
       buildDefaultDragHandles: false,
       header: header,
