@@ -56,7 +56,7 @@ class MinimalSettingsPage extends StatelessWidget {
           // plus: Streak+ section — later phases append rows to this card.
           SectionLabel(context.l10n.plus_settings_section),
           Padding(
-            padding: const EdgeInsets.only(left: 4, top: -4),
+            padding: const EdgeInsets.only(left: 4),
             child: Text(
               context.l10n.plus_settings_section_sub,
               style: TextStyle(

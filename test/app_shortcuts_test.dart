@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/app/home_shell.dart';
+import 'package:streak/app/plan_page.dart';
 import 'package:streak/core/shortcuts/app_shortcuts.dart';
 import 'package:streak/features/habits/pages/habit_form_page.dart';
 import 'package:streak/features/habits/pages/home_page.dart';
@@ -34,6 +35,13 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+// plus: to-dos live in the Plan tab's second segment now, not their own tab.
+Future<void> openTodos(WidgetTester tester) async {
+  await chord(tester, LogicalKeyboardKey.digit2);
+  await tester.tap(find.text('To-Do').first);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   useEmptyStore();
 
@@ -51,7 +59,7 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
 
     await chord(tester, LogicalKeyboardKey.digit2);
-    expect(find.byType(TodosPage), findsOneWidget);
+    expect(find.byType(PlanPage), findsOneWidget);
 
     await chord(tester, LogicalKeyboardKey.digit1);
     expect(find.byType(HomePage), findsOneWidget);
@@ -65,7 +73,7 @@ void main() {
     await shell(tester);
 
     await chord(tester, LogicalKeyboardKey.tab, shift: true);
-    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.byType(StatisticsPage), findsOneWidget);
 
     await chord(tester, LogicalKeyboardKey.tab);
     expect(find.byType(HomePage), findsOneWidget);
@@ -104,10 +112,10 @@ void main() {
     expect(find.text('Stretch'), findsOneWidget);
   });
 
-  testWidgets('new in the to-do tab opens the editor, save keeps the to-do',
+  testWidgets('new in the to-do segment opens the editor, save keeps the to-do',
       (tester) async {
     await shell(tester);
-    await chord(tester, LogicalKeyboardKey.digit2);
+    await openTodos(tester);
 
     await chord(tester, LogicalKeyboardKey.keyN);
     expect(find.byType(TodoEditorPage), findsOneWidget);
@@ -126,7 +134,7 @@ void main() {
 
   testWidgets('escape closes an open editor', (tester) async {
     await shell(tester);
-    await chord(tester, LogicalKeyboardKey.digit2);
+    await openTodos(tester);
     await chord(tester, LogicalKeyboardKey.keyN);
     expect(find.byType(TodoEditorPage), findsOneWidget);
 
@@ -137,7 +145,7 @@ void main() {
   testWidgets('find opens the to-do search and escape closes it again',
       (tester) async {
     await shell(tester);
-    await chord(tester, LogicalKeyboardKey.digit2);
+    await openTodos(tester);
 
     await chord(tester, LogicalKeyboardKey.keyF);
     expect(find.byType(TextField), findsOneWidget);

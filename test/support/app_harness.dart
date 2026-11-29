@@ -12,6 +12,7 @@ import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
+import 'package:streak/features/fuel/state/fuel_controller.dart';
 import 'package:streak/features/habits/data/completion.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
 import 'package:streak/features/habits/data/habit.dart';
@@ -198,6 +199,8 @@ Future<void> pumpScreen(
         ChangeNotifierProvider(create: (_) => FocusController()),
         ChangeNotifierProvider(create: (_) => IslandController()),
         ChangeNotifierProvider(create: (_) => HabitsController()),
+        // plus: mirrors main.dart so Fuel tab tests find FuelController.
+        ChangeNotifierProvider(create: (_) => FuelController()),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

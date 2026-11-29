@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:streak/app/classic_nav_bar.dart';
 import 'package:streak/app/home_shell.dart';
+import 'package:streak/app/plan_page.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/minimal/minimal_nav.dart';
 import 'package:streak/core/routing/app_navigator.dart';
+import 'package:streak/features/fuel/pages/fuel_page.dart';
 import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/habit_form_page.dart';
 import 'package:streak/features/habits/pages/home_page.dart';
@@ -15,10 +18,17 @@ import 'package:streak/features/todos/pages/todos_page.dart';
 
 import 'support/app_harness.dart';
 
+// plus: tab icons also appear inside page content (e.g. HomePage's calendar
+// glyph), so nav taps are scoped to the bar itself.
+Finder navIcon(IconData icon) => find.descendant(
+      of: find.byType(ClassicNavBar),
+      matching: find.byIcon(icon),
+    );
+
 void main() {
   useEmptyStore();
 
-  testWidgets('classic holds the three tabs and the floating bar',
+  testWidgets('classic holds the four tabs and the settings gear',
       (tester) async {
     await seedHabits(tester, [
       testHabit(id: 'a', name: 'Read', done: lastDays(5)),
@@ -28,17 +38,22 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
     expect(find.text('Today'), findsWidgets);
 
-    await tester.tap(find.byIcon(LucideIcons.chartColumn).last);
+    // plus: Fuel is the new tab.
+    await tester.tap(navIcon(LucideIcons.flame));
     await tester.pumpAndSettle();
-    expect(find.text('Stats'), findsOneWidget);
+    expect(find.byType(FuelPage), findsOneWidget);
+
+    await tester.tap(navIcon(LucideIcons.chartColumn));
+    await tester.pumpAndSettle();
     expect(find.byType(StatisticsPage), findsOneWidget);
 
+    // plus: settings is a pushed route opened by the gear, not a tab.
     await tester.tap(find.byIcon(LucideIcons.settings).last);
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
   });
 
-  testWidgets('the stats tab only does its counting once it is opened',
+  testWidgets('the insights tab only does its counting once it is opened',
       (tester) async {
     await seedHabits(tester, [
       testHabit(id: 'a', name: 'Read', done: lastDays(5)),
@@ -52,7 +67,7 @@ void main() {
       reason: 'no se construye hasta abrirla',
     );
 
-    await tester.tap(find.byIcon(LucideIcons.chartColumn).last);
+    await tester.tap(navIcon(LucideIcons.chartColumn));
     await tester.pumpAndSettle();
     final page = tester.state<State<StatisticsPage>>(
       find.byType(StatisticsPage),
@@ -73,7 +88,8 @@ void main() {
     expect(find.byType(TodosPage), findsNothing);
   });
 
-  testWidgets('switching to-dos on adds the tab', (tester) async {
+  testWidgets('plan offers to-dos as a segment once the setting is on',
+      (tester) async {
     await seedHabits(tester, [testHabit(id: 'a', name: 'Read')]);
     await pumpScreen(
       tester,
@@ -81,9 +97,12 @@ void main() {
       settings: {'todosEnabled': true},
     );
 
-    await tester.tap(find.byIcon(LucideIcons.listChecks));
+    await tester.tap(navIcon(LucideIcons.calendarClock));
     await tester.pumpAndSettle();
-    expect(find.byType(TodosPage), findsOneWidget);
+    expect(find.byType(PlanPage), findsOneWidget);
+    expect(find.text('To-Do'), findsWidgets);
+    // plus: the unselected IndexedStack segment stays offstage.
+    expect(find.byType(TodosPage, skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('swiping no longer jumps to another tab', (tester) async {
@@ -113,7 +132,7 @@ void main() {
 
     expect(find.byType(MinimalNavRail), findsOneWidget);
 
-    await tester.tap(find.text('Stats').first);
+    await tester.tap(find.text('Insights').first);
     await tester.pumpAndSettle();
     expect(find.byType(StatisticsPage), findsOneWidget);
   });
