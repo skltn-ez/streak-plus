@@ -68,8 +68,9 @@ pages (`settings_page.dart` classic, `express_settings_page.dart`,
   subtitle `plus_settings_section_sub` = "Body, fuel and coach".
 - One `NavRow`: icon `LucideIcons.flame`, title `plus_fuel_row` = "Fuel & body",
   subtitle `plus_fuel_row_sub` = "Weight, targets and nutrition". It pops back
-  to the shell and selects the Fuel tab (add a `_toFuel` ValueNotifier next to
-  `_toSettings` in `home_shell.dart`).
+  to the first route and pushes `FuelPage` (`lib/features/fuel/pages/
+  fuel_page.dart`) — Phase 1 may switch this to selecting the Fuel tab once
+  the shell exposes a `showFuel()` entry point.
 - No other rows in Phase 0; later phases append rows to this section.
 
 ## Scaffolding (Phase 0)
