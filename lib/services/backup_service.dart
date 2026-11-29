@@ -19,6 +19,10 @@ import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
 import 'package:streak/features/todos/data/todo.dart';
 import 'package:streak/features/todos/data/todo_tag.dart';
+// plus:
+import 'package:streak/features/fuel/data/nutrition_target.dart';
+import 'package:streak/features/fuel/data/profile.dart';
+import 'package:streak/features/fuel/data/weight_entry.dart';
 import 'package:streak/services/vault_writer.dart';
 
 const _kBackupVersion = 2;
@@ -42,6 +46,10 @@ class BackupData {
     this.deleted = const {},
     this.cleared = const {},
     this.days = const {},
+    // plus:
+    this.plusProfile,
+    this.weightEntries = const [],
+    this.nutritionTargets = const [],
   });
 
   final List<Habit> habits;
@@ -58,9 +66,20 @@ class BackupData {
   final Map<String, int> deleted;
   final Map<String, int> cleared;
   final Map<String, int> days;
+  // plus:
+  final PlusProfile? plusProfile;
+  final List<WeightEntry> weightEntries;
+  final List<NutritionTarget> nutritionTargets;
 
   bool get isEmpty =>
-      habits.isEmpty && notes.isEmpty && focus.isEmpty && todos.isEmpty;
+      habits.isEmpty &&
+      notes.isEmpty &&
+      focus.isEmpty &&
+      todos.isEmpty &&
+      // plus:
+      weightEntries.isEmpty &&
+      nutritionTargets.isEmpty &&
+      plusProfile == null;
 }
 
 class BackupService {
@@ -83,6 +102,13 @@ class BackupService {
             LocalStore.readFocusSessions().map((f) => f.toMap()).toList(),
         'todos': LocalStore.readTodos().map((t) => t.toMap()).toList(),
         'todoTags': LocalStore.readTodoTags().map((t) => t.toMap()).toList(),
+        // plus:
+        'plusProfile': LocalStore.readPlusProfile()?.toMap(),
+        'weightEntries':
+            LocalStore.readWeightEntries().map((w) => w.toMap()).toList(),
+        'nutritionTargets': LocalStore.readNutritionTargets()
+            .map((t) => t.toMap())
+            .toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -113,7 +139,11 @@ class BackupService {
       habits.isNotEmpty ||
       LocalStore.readNotes().isNotEmpty ||
       LocalStore.readTodos().isNotEmpty ||
-      LocalStore.readFocusSessions().isNotEmpty;
+      LocalStore.readFocusSessions().isNotEmpty ||
+      // plus:
+      LocalStore.readWeightEntries().isNotEmpty ||
+      LocalStore.readNutritionTargets().isNotEmpty ||
+      LocalStore.readPlusProfile() != null;
 
   static Future<void> safetyCopy() async {
     try {
@@ -394,6 +424,23 @@ class BackupService {
     }
 
     final habits = collect(entries, Habit.fromMap);
+    // plus: the profile is a single record, not a list — parse it tolerantly
+    // like the list collectors (bad record → counted as skipped, not fatal).
+    // Hoisted so a skipped profile still lands in the skipped count.
+    PlusProfile? plusProfile;
+    if (root['plusProfile'] is Map) {
+      try {
+        plusProfile = PlusProfile.fromMap(
+            Map<String, dynamic>.from(root['plusProfile'] as Map));
+      } catch (_) {
+        skipped++;
+      }
+    }
+    // plus: hoisted so skipped records still land in the skipped count —
+    // the constructor reads `skipped` before these args would evaluate.
+    final weightEntries = collect(root['weightEntries'], WeightEntry.fromMap);
+    final nutritionTargets =
+        collect(root['nutritionTargets'], NutritionTarget.fromMap);
     final data = BackupData(
       habits: habits,
       notes: collect(root['notes'], HabitNote.fromMap),
@@ -411,6 +458,10 @@ class BackupService {
       deleted: _stamps(root['deleted']),
       cleared: _stamps(root['cleared']),
       days: _stamps(root['days']),
+      // plus: absent keys in old backups parse as empty / null.
+      plusProfile: plusProfile,
+      weightEntries: weightEntries,
+      nutritionTargets: nutritionTargets,
     );
 
     if (data.isEmpty && data.deleted.isEmpty) {

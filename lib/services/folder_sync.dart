@@ -177,6 +177,21 @@ class FolderSync {
         LocalStore.todo, (t) => t.toMap(), LocalStore.writeTodo);
     brought += await _records(data.todoTags, stamps, (t) => t.id,
         LocalStore.todoTag, (t) => t.toMap(), LocalStore.writeTodoTag);
+    // plus: fuel records merge per-id like todos; the profile is a
+    // singleton merged last-writer-wins by updatedAt (same choice as the
+    // manual backup import — see habits_controller._applyBackup).
+    brought += await _records(data.weightEntries, stamps, (w) => w.id,
+        LocalStore.weightEntry, (w) => w.toMap(), LocalStore.writeWeightEntry);
+    brought += await _records(data.nutritionTargets, stamps, (t) => t.id,
+        LocalStore.nutritionTarget, (t) => t.toMap(), LocalStore.writeNutritionTarget);
+    final theirProfile = data.plusProfile;
+    if (theirProfile != null) {
+      final ourProfile = LocalStore.readPlusProfile();
+      if (ourProfile == null || theirProfile.updatedAt > ourProfile.updatedAt) {
+        await LocalStore.writePlusProfile(theirProfile);
+        brought++;
+      }
+    }
     return brought;
   }
 
@@ -243,6 +258,15 @@ class FolderSync {
     }
     if (LocalStore.todoTag(id) != null) {
       await LocalStore.removeTodoTag(id);
+      return true;
+    }
+    // plus:
+    if (LocalStore.weightEntry(id) != null) {
+      await LocalStore.removeWeightEntry(id);
+      return true;
+    }
+    if (LocalStore.nutritionTarget(id) != null) {
+      await LocalStore.removeNutritionTarget(id);
       return true;
     }
     return false;

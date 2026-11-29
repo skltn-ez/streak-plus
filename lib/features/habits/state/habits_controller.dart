@@ -705,6 +705,9 @@ class HabitsController extends ChangeNotifier {
     final focus = known(LocalStore.readFocusSessions(), (f) => f.id);
     final todos = known(LocalStore.readTodos(), (t) => t.id);
     final tags = known(LocalStore.readTodoTags(), (t) => t.id);
+    // plus:
+    final weights = known(LocalStore.readWeightEntries(), (w) => w.id);
+    final targets = known(LocalStore.readNutritionTargets(), (t) => t.id);
     for (final category in data.categories) {
       if (categories.contains(category.id)) continue;
       replace
@@ -722,6 +725,24 @@ class HabitsController extends ChangeNotifier {
     }
     for (final tag in data.todoTags) {
       if (!tags.contains(tag.id)) await LocalStore.writeTodoTag(tag);
+    }
+    // plus: fuel data — weight entries and targets merge by id like todos;
+    // the profile is a singleton resolved last-writer-wins by updatedAt.
+    for (final entry in data.weightEntries) {
+      if (!weights.contains(entry.id)) {
+        await LocalStore.writeWeightEntry(entry);
+      }
+    }
+    for (final target in data.nutritionTargets) {
+      if (!targets.contains(target.id)) {
+        await LocalStore.writeNutritionTarget(target);
+      }
+    }
+    if (data.plusProfile case final profile?) {
+      final ours = LocalStore.readPlusProfile();
+      if (replace || ours == null || profile.updatedAt > ours.updatedAt) {
+        await LocalStore.writePlusProfile(profile);
+      }
     }
     if (replace) {
       for (final entry in data.settings.entries) {

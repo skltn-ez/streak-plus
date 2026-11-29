@@ -13,6 +13,10 @@ import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
 import 'package:streak/features/todos/data/todo.dart';
 import 'package:streak/features/todos/data/todo_tag.dart';
+// plus:
+import 'package:streak/features/fuel/data/nutrition_target.dart';
+import 'package:streak/features/fuel/data/profile.dart';
+import 'package:streak/features/fuel/data/weight_entry.dart';
 
 class LocalStore {
   const LocalStore._();
@@ -24,6 +28,11 @@ class LocalStore {
   static const _focusBox = 'focus';
   static const _todosBox = 'todos';
   static const _todoTagsBox = 'todo_tags';
+  // plus:
+  static const _plusProfileBox = 'plus_profile';
+  static const _plusWeightsBox = 'plus_weights';
+  static const _plusTargetsBox = 'plus_targets';
+  static const _plusProfileKey = 'profile';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
   static const _clearedKey = 'syncCleared';
@@ -39,6 +48,10 @@ class LocalStore {
   static late Box _focus;
   static late Box _todos;
   static late Box _todoTags;
+  // plus:
+  static late Box _plusProfile;
+  static late Box _plusWeights;
+  static late Box _plusTargets;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -199,6 +212,10 @@ class LocalStore {
     _todos = await Hive.openBox(_todosBox);
     _todosStamp = _stampOf(_todos);
     _todoTags = await Hive.openBox(_todoTagsBox);
+    // plus:
+    _plusProfile = await Hive.openBox(_plusProfileBox);
+    _plusWeights = await Hive.openBox(_plusWeightsBox);
+    _plusTargets = await Hive.openBox(_plusTargetsBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
   }
@@ -213,6 +230,10 @@ class LocalStore {
       _focus,
       _todos,
       _todoTags,
+      // plus:
+      _plusProfile,
+      _plusWeights,
+      _plusTargets,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -307,6 +328,122 @@ class LocalStore {
   static Future<void> removeTodoTag(String id) async {
     await _todoTags.delete(id);
     await _removed([id]);
+  }
+
+  // plus: Fuel data — profile singleton, weight log, append-only targets.
+  // Mirrors the todos accessors: tolerant readers, _touch on writes,
+  // _removed on deletes so folder sync sees every change.
+
+  static PlusProfile? readPlusProfile() {
+    try {
+      final raw = _plusProfile.get(_plusProfileKey);
+      return raw is Map
+          ? PlusProfile.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (e) {
+      debugPrint('Skipped an unreadable profile: $e');
+      return null;
+    }
+  }
+
+  static Future<void> writePlusProfile(PlusProfile profile) async {
+    await _plusProfile.put(_plusProfileKey, profile.toMap());
+    await _touch([_plusProfileKey]);
+  }
+
+  static Future<void> removePlusProfile() async {
+    await _plusProfile.delete(_plusProfileKey);
+    await _removed([_plusProfileKey]);
+  }
+
+  static List<WeightEntry> readWeightEntries() {
+    final result = <WeightEntry>[];
+    for (final raw in _plusWeights.values) {
+      try {
+        result.add(WeightEntry.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable weight entry: $e');
+      }
+    }
+    return result;
+  }
+
+  static WeightEntry? weightEntry(String id) {
+    try {
+      final raw = _plusWeights.get(id);
+      return raw is Map
+          ? WeightEntry.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeWeightEntry(WeightEntry entry) async {
+    await _plusWeights.put(entry.id, entry.toMap());
+    await _touch([entry.id]);
+  }
+
+  static Future<void> writeWeightEntries(Iterable<WeightEntry> entries) async {
+    await _plusWeights.putAll({for (final e in entries) e.id: e.toMap()});
+    await _touch(entries.map((e) => e.id));
+  }
+
+  static Future<void> removeWeightEntry(String id) async {
+    await _plusWeights.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeWeightEntries(Iterable<String> ids) async {
+    await _plusWeights.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  static List<NutritionTarget> readNutritionTargets() {
+    final result = <NutritionTarget>[];
+    for (final raw in _plusTargets.values) {
+      try {
+        result.add(
+            NutritionTarget.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable nutrition target: $e');
+      }
+    }
+    return result;
+  }
+
+  static NutritionTarget? nutritionTarget(String id) {
+    try {
+      final raw = _plusTargets.get(id);
+      return raw is Map
+          ? NutritionTarget.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeNutritionTarget(NutritionTarget target) async {
+    await _plusTargets.put(target.id, target.toMap());
+    await _touch([target.id]);
+  }
+
+  static Future<void> writeNutritionTargets(
+      Iterable<NutritionTarget> targets) async {
+    await _plusTargets.putAll({for (final t in targets) t.id: t.toMap()});
+    await _touch(targets.map((t) => t.id));
+  }
+
+  // Targets are append-only in phase 1; removal exists only so folder sync
+  // deletions propagate if a `_removed` stamp ever arrives for one.
+  static Future<void> removeNutritionTarget(String id) async {
+    await _plusTargets.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeNutritionTargets(Iterable<String> ids) async {
+    await _plusTargets.deleteAll(ids);
+    await _removed(ids);
   }
 
   static List<FocusSession> readFocusSessions() {
@@ -528,6 +665,10 @@ class LocalStore {
     await _focus.clear();
     await _todos.clear();
     await _todoTags.clear();
+    // plus:
+    await _plusProfile.clear();
+    await _plusWeights.clear();
+    await _plusTargets.clear();
     await _categories.clear();
   }
 
@@ -537,6 +678,10 @@ class LocalStore {
     await _focus.clear();
     await _todos.clear();
     await _todoTags.clear();
+    // plus:
+    await _plusProfile.clear();
+    await _plusWeights.clear();
+    await _plusTargets.clear();
     await _categories.clear();
     await _settings.clear();
     _changes = null;
