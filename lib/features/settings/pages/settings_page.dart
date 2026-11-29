@@ -5,6 +5,7 @@ import 'package:streak/core/widgets/top_fade.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/features/desk_island/desk_island_host.dart';
+import 'package:streak/features/fuel/pages/fuel_page.dart'; // plus:
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
@@ -30,6 +31,13 @@ import 'package:streak/features/settings/widgets/color_theme_sheet.dart';
 import 'package:streak/features/settings/widgets/settings_sheets.dart';
 import 'package:streak/features/settings/widgets/support_thanks.dart';
 import 'package:streak/features/settings/widgets/widget_style_list.dart';
+
+// plus: Phase 0 — the Fuel row pops back to the shell, then opens FuelPage.
+// Phase 1 may switch this to selecting the Fuel tab once the shell exposes it.
+void _openFuelPage() {
+  AppNavigator.key.currentState?.popUntil((route) => route.isFirst);
+  AppNavigator.push(const FuelPage());
+}
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -65,8 +73,41 @@ class ClassicSettingsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          // plus: Streak+ section — later phases append rows to this card.
+          Entrance(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionLabel(context.l10n.plus_settings_section),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    context.l10n.plus_settings_section_sub,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.35,
+                      color: context.tokens.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
           Entrance(
             index: 1,
+            child: Card(
+              child: NavRow(
+                icon: LucideIcons.flame,
+                title: context.l10n.plus_fuel_row,
+                subtitle: context.l10n.plus_fuel_row_sub,
+                onTap: _openFuelPage,
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Entrance(
+            index: 3,
             child: Card(
               child: PickerRow(
                 icon: LucideIcons.smartphone,
@@ -82,7 +123,7 @@ class ClassicSettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Entrance(
-            index: 2,
+            index: 4,
             child: Card(
               child: Column(
                 children: [
@@ -122,7 +163,7 @@ class ClassicSettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Entrance(
-            index: 3,
+            index: 5,
             child: Card(
               child: NavRow(
                 icon: LucideIcons.info,

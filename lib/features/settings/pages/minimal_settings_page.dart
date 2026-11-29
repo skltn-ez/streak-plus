@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/features/desk_island/desk_island_host.dart';
+import 'package:streak/features/fuel/pages/fuel_page.dart'; // plus:
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
@@ -26,6 +27,13 @@ import 'package:streak/features/settings/widgets/color_theme_sheet.dart';
 import 'package:streak/features/settings/widgets/settings_sheets.dart';
 import 'package:streak/features/settings/widgets/widget_style_list.dart';
 
+// plus: Phase 0 — the Fuel row pops back to the shell, then opens FuelPage.
+// Phase 1 may switch this to selecting the Fuel tab once the shell exposes it.
+void _openFuelPage() {
+  AppNavigator.key.currentState?.popUntil((route) => route.isFirst);
+  AppNavigator.push(const FuelPage());
+}
+
 class MinimalSettingsPage extends StatelessWidget {
   const MinimalSettingsPage({super.key});
 
@@ -45,6 +53,31 @@ class MinimalSettingsPage extends StatelessWidget {
             photoPath: settings.profilePhoto,
           ),
           const SizedBox(height: 28),
+          // plus: Streak+ section — later phases append rows to this card.
+          SectionLabel(context.l10n.plus_settings_section),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: -4),
+            child: Text(
+              context.l10n.plus_settings_section_sub,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: context.tokens.muted,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SoftCard(
+            children: [
+              SoftRow(
+                icon: LucideIcons.flame,
+                title: context.l10n.plus_fuel_row,
+                subtitle: context.l10n.plus_fuel_row_sub,
+                onTap: _openFuelPage,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           SoftCard(
             children: [
               SoftRow(

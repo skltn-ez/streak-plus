@@ -233,9 +233,27 @@ class _AboutPageState extends State<AboutPage> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          // plus: fork attribution — must stay visible in every app style.
           Entrance(
             index: 7,
+            delay: _base,
+            child: Center(
+              child: Text(
+                context.l10n.plus_attribution,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.2,
+                  color: muted.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Entrance(
+            index: 8,
             delay: _base,
             child: GestureDetector(
               onTap: () => _open('$_kGitHubUrl/blob/main/LICENSE'),

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/features/desk_island/desk_island_host.dart';
+import 'package:streak/features/fuel/pages/fuel_page.dart'; // plus:
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/express/express_motion.dart';
 import 'package:streak/core/widgets/setting_info.dart';
@@ -35,6 +36,13 @@ import 'package:streak/features/settings/widgets/color_theme_sheet.dart';
 import 'package:streak/features/settings/widgets/settings_sheets.dart';
 import 'package:streak/features/settings/widgets/widget_style_list.dart';
 
+// plus: Phase 0 — the Fuel row pops back to the shell, then opens FuelPage.
+// Phase 1 may switch this to selecting the Fuel tab once the shell exposes it.
+void _openFuelPage() {
+  AppNavigator.key.currentState?.popUntil((route) => route.isFirst);
+  AppNavigator.push(const FuelPage());
+}
+
 class ExpressSettingsPage extends StatelessWidget {
   const ExpressSettingsPage({super.key});
 
@@ -48,6 +56,36 @@ class ExpressSettingsPage extends StatelessWidget {
       const SizedBox(height: 20),
       const _ProfileHero(),
       const SizedBox(height: 10),
+      // plus: Streak+ section — later phases append rows to this group.
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionLabel(context.l10n.plus_settings_section),
+          Padding(
+            padding: const EdgeInsets.only(left: 6, top: 0),
+            child: Text(
+              context.l10n.plus_settings_section_sub,
+              style: ExpressType.body.at(
+                13,
+                height: 1.35,
+                color: context.tokens.muted,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      ExpressGroup(
+        children: [
+          ExpressTile(
+            icon: LucideIcons.flame,
+            title: context.l10n.plus_fuel_row,
+            subtitle: context.l10n.plus_fuel_row_sub,
+            onTap: _openFuelPage,
+          ),
+        ],
+      ),
+      const SizedBox(height: 22),
       ExpressGroup(
         children: [
           ExpressTile(
