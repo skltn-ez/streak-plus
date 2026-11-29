@@ -291,25 +291,31 @@ class _EditButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // plus: primaryContainer/onPrimaryContainer keeps ≥4.5:1 contrast.
+    final scheme = context.colors;
     return InkWell(
       onTap: () => AppNavigator.push<bool>(const ProfileFormPage()),
       borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          borderRadius: BorderRadius.circular(10),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               LucideIcons.pencil,
               size: 15,
-              color: context.colors.primary,
+              color: scheme.onPrimaryContainer,
             ),
             const SizedBox(width: 6),
             Text(
               label,
               style: sheetOptionStyle(
                 context,
-                color: context.colors.primary,
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ],

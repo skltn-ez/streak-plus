@@ -7,7 +7,9 @@ import 'package:streak/core/express/express_motion.dart';
 import 'package:streak/core/express/express_shapes.dart';
 import 'package:streak/core/express/express_type.dart';
 
-enum ExpressTone { filled, tonal, ghost }
+// plus: tinted uses the theme's primaryContainer/onPrimaryContainer pair so
+// tonal buttons keep ≥4.5:1 contrast with any accent colour.
+enum ExpressTone { filled, tonal, ghost, tinted }
 
 class ExpressButton extends StatefulWidget {
   const ExpressButton({
@@ -50,6 +52,10 @@ class _ExpressButtonState extends State<ExpressButton> {
       ExpressTone.filled => (accent, scheme.onPrimary),
       ExpressTone.tonal => (accent.withValues(alpha: 0.16), accent),
       ExpressTone.ghost => (Colors.transparent, accent),
+      ExpressTone.tinted => (
+          scheme.primaryContainer,
+          scheme.onPrimaryContainer,
+        ),
     };
 
     final height = widget.compact ? 40.0 : 52.0;

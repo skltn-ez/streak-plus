@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/fuel/data/profile.dart';

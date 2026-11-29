@@ -227,7 +227,8 @@ class FuelButton extends StatelessWidget {
         onPressed: onPressed,
         icon: icon,
         expand: expand,
-        tone: tonal ? ExpressTone.tonal : ExpressTone.filled,
+        // plus: tinted = primaryContainer/onPrimaryContainer (≥4.5:1).
+        tone: tonal ? ExpressTone.tinted : ExpressTone.filled,
       );
     }
     final scheme = context.colors;
@@ -237,10 +238,9 @@ class FuelButton extends StatelessWidget {
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: tonal
-              ? scheme.primary.withValues(alpha: 0.14)
-              : null,
-          foregroundColor: tonal ? scheme.primary : null,
+          // plus: container pair keeps ≥4.5:1 for any accent colour.
+          backgroundColor: tonal ? scheme.primaryContainer : null,
+          foregroundColor: tonal ? scheme.onPrimaryContainer : null,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
