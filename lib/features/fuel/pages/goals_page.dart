@@ -16,6 +16,7 @@ import 'package:streak/features/fuel/data/metabolism.dart';
 import 'package:streak/features/fuel/data/nutrition_target.dart';
 import 'package:streak/features/fuel/data/profile.dart';
 import 'package:streak/features/fuel/pages/profile_form_page.dart';
+import 'package:streak/features/fuel/pages/weight_page.dart';
 import 'package:streak/features/fuel/state/fuel_controller.dart';
 import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 
@@ -51,14 +52,10 @@ class GoalsPage extends StatelessWidget {
               unit: fuel.weightUnit,
             ),
             const SizedBox(height: 22),
-          ] else if (fuel.hasProfile) ...[
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 22),
-              child: Text(
-                l10n.plus_estimate_incomplete,
-                style: sheetBodyStyle(context, color: context.tokens.muted),
-              ),
-            ),
+          ] else ...[
+            // plus: name the first missing estimate input and offer to fix it.
+            _EstimateHint(fuel: fuel),
+            const SizedBox(height: 22),
           ],
 
           // ---- Targets -------------------------------------------------
@@ -118,6 +115,92 @@ class GoalsPage extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Estimate hint — names the first missing input instead of a generic message
+// ---------------------------------------------------------------------------
+
+class _EstimateHint extends StatelessWidget {
+  const _EstimateHint({required this.fuel});
+
+  final FuelController fuel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final profile = fuel.profile;
+
+    // plus: first missing input wins; the list order matches the profile form.
+    final (message, actionLabel, icon, onTap) = switch (profile) {
+      null => (
+          l10n.plus_profile_empty,
+          l10n.plus_profile_setup,
+          LucideIcons.user,
+          () => AppNavigator.push<bool>(const ProfileFormPage()),
+        ),
+      _ => _profileHint(context, l10n, profile),
+    };
+
+    return FuelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(LucideIcons.info, size: 16, color: context.tokens.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: sheetBodyStyle(context, color: context.tokens.muted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FuelButton(
+            label: actionLabel,
+            icon: icon,
+            tonal: true,
+            onPressed: onTap,
+          ),
+        ],
+      ),
+    );
+  }
+
+  (String, String, IconData, VoidCallback) _profileHint(
+    BuildContext context,
+    AppLocalizations l10n,
+    PlusProfile profile,
+  ) {
+    void openProfile() =>
+        AppNavigator.push<bool>(const ProfileFormPage());
+    void openWeight() => openWeightSheet(context);
+
+    if (profile.sex == null) {
+      return (l10n.plus_estimate_missing_sex, l10n.plus_estimate_complete,
+          LucideIcons.user, openProfile);
+    }
+    if (profile.birthDate == null) {
+      return (l10n.plus_estimate_missing_birth, l10n.plus_estimate_complete,
+          LucideIcons.user, openProfile);
+    }
+    if (profile.heightCm == null) {
+      return (l10n.plus_estimate_missing_height, l10n.plus_estimate_complete,
+          LucideIcons.user, openProfile);
+    }
+    if (profile.activityKey == null ||
+        !PlusProfile.activityKeys.contains(profile.activityKey)) {
+      return (l10n.plus_estimate_missing_activity, l10n.plus_estimate_complete,
+          LucideIcons.user, openProfile);
+    }
+    // plus: complete profile but no weigh-in yet — weight is an estimate input.
+    return (l10n.plus_estimate_missing_weight, l10n.plus_weight_add,
+        LucideIcons.scale, openWeight);
   }
 }
 

@@ -46,7 +46,7 @@ class WeightPage extends StatelessWidget {
                 child: FuelButton(
                   label: l10n.plus_weight_add,
                   icon: LucideIcons.plus,
-                  onPressed: () => _openWeightSheet(context),
+                  onPressed: () => openWeightSheet(context),
                 ),
               ),
               if (fuel.hasProfile) ...[
@@ -123,7 +123,7 @@ class WeightPage extends StatelessWidget {
                       unit: unit,
                       locale: locale,
                       onTap: () =>
-                          _openWeightSheet(context, editing: weights[i]),
+                          openWeightSheet(context, editing: weights[i]),
                     ),
                   ],
                 ],
@@ -490,7 +490,8 @@ class _WeightChart extends StatelessWidget {
 // Log / edit sheet
 // ---------------------------------------------------------------------------
 
-Future<void> _openWeightSheet(
+// plus: public so the Goals estimate hint can open the same sheet.
+Future<void> openWeightSheet(
   BuildContext context, {
   WeightEntry? editing,
 }) async {
