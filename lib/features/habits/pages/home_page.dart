@@ -392,7 +392,6 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     final express = settings.isExpressStyle;
     final wide = hasSideRail(context);
     final railed = minimal && wide;
-    final bigText = MediaQuery.textScalerOf(context).scale(14) > 20;
     final classic = !minimal && !express;
     // plus: FABs lifted over a floating bottom bar need extra list clearance.
     final fabClearance = !wide && !minimal ? 56.0 : 0.0;
@@ -532,19 +531,12 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                   onTap: () => _openFilter(settings),
                 ),
                 const SizedBox(width: 10),
-                Builder(
-                  builder: (button) => MorphMenuButton(
-                    icon: LucideIcons.plus,
-                    tooltip: context.l10n.add_habit,
-                    style: MorphMenuStyle.paper(context),
-                    onTap: () => AppNavigator.morph(
-                      const HabitFormPage(),
-                      from: button,
-                      icon: LucideIcons.plus,
-                      ink: context.colors.onSurface,
-                      edge: context.colors.outlineVariant,
-                    ),
-                  ),
+                // plus: settings gear takes the place of the old "+ New".
+                MorphMenuButton(
+                  icon: LucideIcons.settings,
+                  tooltip: context.l10n.plus_open_settings,
+                  style: MorphMenuStyle.paper(context),
+                  onTap: _openSettings,
                 ),
                 const SizedBox(width: 16),
               ]
@@ -570,36 +562,12 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                 const SizedBox(width: 8),
                 const FocusPill(glass: true),
                 const SizedBox(width: 8),
-                if (bigText)
-                  GlassIconButton(
-                    icon: LucideIcons.plus,
-                    tooltip: context.l10n.add_habit,
-                    onTap: _openNewHabit,
-                  )
-                else
-                  GlassPill(
-                    tint: context.colors.primary,
-                    onTap: _openNewHabit,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.plus,
-                          size: 16,
-                          color: context.colors.onPrimary,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          context.l10n.new_label,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: context.colors.onPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                // plus: settings gear where the "+ New" pill used to be.
+                GlassIconButton(
+                  icon: LucideIcons.settings,
+                  tooltip: context.l10n.plus_open_settings,
+                  onTap: _openSettings,
+                ),
                 const SizedBox(width: 16),
               ]
             : [
@@ -661,39 +629,13 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                       ),
                     ),
                   )
-                : express
-                    ? const SizedBox.shrink()
-                    : minimal || bigText
-                    ? IconButton(
-                        onPressed: _openNewHabit,
-                        icon: Icon(
-                          LucideIcons.circlePlus,
-                          size: 26,
-                          color: context.colors.onSurface,
-                        ),
-                      )
-                    : FilledButton.icon(
-                        onPressed: _openNewHabit,
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        label: Text(
-                          context.l10n.new_label,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
+                : // plus: settings gear for express and the minimal rail.
+                  IconButton(
+                    tooltip: context.l10n.plus_open_settings,
+                    icon: const Icon(LucideIcons.settings, size: 20),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _openSettings,
+                  ),
           ),
         ],
       ),
@@ -1021,6 +963,10 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
       ),
     );
   }
+
+  // plus: settings is a header action on Today only; the shell no longer
+  // floats a gear over every tab.
+  void _openSettings() => AppNavigator.push(const SettingsPage());
 
   void _openDetails(Habit habit) {
     AppNavigator.clearPane();

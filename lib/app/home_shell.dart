@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 import 'package:streak/app/plan_page.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/app/classic_nav_bar.dart';
-import 'package:streak/core/express/express_button.dart';
 import 'package:streak/core/express/express_nav.dart';
 import 'package:streak/core/express/express_shapes.dart';
 import 'package:streak/core/express/express_surface.dart';
@@ -327,11 +326,7 @@ class _HomeShellState extends State<HomeShell>
       return _guard(
         const [_Tab.today],
         _Tab.today,
-        // plus: settings gear, clear of the page AppBar below.
-        _gearOverlay(
-          context,
-          const Scaffold(resizeToAvoidBottomInset: false, body: HomePage()),
-        ),
+        const Scaffold(resizeToAvoidBottomInset: false, body: HomePage()),
       );
     }
     final express = settings.isExpressStyle;
@@ -349,29 +344,25 @@ class _HomeShellState extends State<HomeShell>
       return _guard(
         tabs,
         current,
-        // plus: settings gear, clear of the page AppBars below.
-        _gearOverlay(
-          context,
-          _SplitScaffold(
-        full: current == _Tab.insights,
-        single: !wide,
-        tablet: isTablet(context),
-        rail: _rail(context, tabs, current, settings.appStyle),
-        page: FadeThrough(
-          animation: _swap,
-          child: IndexedStack(
-            index: tabs.indexOf(current),
-            children: [
-              for (final tab in tabs)
-                TickerMode(
-                  enabled: tab == current,
-                  child: _visited.contains(tab)
-                      ? _pageOf(tab)
-                      : const SizedBox.shrink(),
-                ),
-            ],
-          ),
-        ),
+        _SplitScaffold(
+          full: current == _Tab.insights,
+          single: !wide,
+          tablet: isTablet(context),
+          rail: _rail(context, tabs, current, settings.appStyle),
+          page: FadeThrough(
+            animation: _swap,
+            child: IndexedStack(
+              index: tabs.indexOf(current),
+              children: [
+                for (final tab in tabs)
+                  TickerMode(
+                    enabled: tab == current,
+                    child: _visited.contains(tab)
+                        ? _pageOf(tab)
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -442,70 +433,11 @@ class _HomeShellState extends State<HomeShell>
                     ),
             ),
           ),
-          // plus: settings gear, clear of the page AppBars below.
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 68,
-            right: 12,
-            child: _gear(context),
-          ),
         ],
       ),
     ),
     );
   }
-}
-
-// plus: settings left the tab bar; the gear floats at the top-right in every
-// layout, offset below the tallest page toolbar so it never covers AppBar
-// actions.
-Widget _gearOverlay(BuildContext context, Widget child) => Stack(
-      children: [
-        child,
-        Positioned(
-          top: MediaQuery.paddingOf(context).top + 68,
-          right: 12,
-          child: _gear(context),
-        ),
-      ],
-    );
-
-Widget _gear(BuildContext context) {
-  final settings = context.watch<SettingsController>();
-  final tooltip = context.l10n.plus_open_settings;
-  void open() => HomeShell.showSettings();
-  if (settings.isExpressStyle) {
-    return ExpressIconButton(
-      icon: LucideIcons.settings,
-      tooltip: tooltip,
-      onPressed: open,
-    );
-  }
-  if (settings.isMinimalStyle) {
-    return Tooltip(
-      message: tooltip,
-      child: MinimalPress(
-        onTap: open,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: minimalRaised(context),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Icon(
-            LucideIcons.settings,
-            size: 19,
-            color: context.tokens.muted,
-          ),
-        ),
-      ),
-    );
-  }
-  return GlassIconButton(
-    icon: LucideIcons.settings,
-    tooltip: tooltip,
-    onTap: open,
-  );
 }
 
 Widget _pageOf(_Tab tab) => switch (tab) {
