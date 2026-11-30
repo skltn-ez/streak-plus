@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -39,8 +40,64 @@ class _CoachBriefingCardState extends State<CoachBriefingCard> {
   /// briefing was read); true/false = the user's explicit toggle.
   bool? _expanded;
   String _readMarkedFor = '';
+  int _lastSegment = -1;
+  ValueListenable<TickerModeData>? _tickerMode;
 
   static const _readKey = 'coachBriefingReadDay';
+
+  @override
+  void initState() {
+    super.initState();
+    _lastSegment = CoachChatController.insightsSegment.value;
+    CoachChatController.insightsSegment.addListener(_onSegmentChanged);
+    CoachChatController.briefingCollapseSignal.addListener(_requestCollapse);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // plus: the home shell wraps each tab in TickerMode(enabled: …) — a
+    // disabled ticker means this page went offstage (tab switch), so the
+    // expanded briefing folds.
+    final ticker = TickerMode.getValuesNotifier(context);
+    if (!identical(ticker, _tickerMode)) {
+      _tickerMode?.removeListener(_onTickerMode);
+      _tickerMode = ticker;
+      _tickerMode?.addListener(_onTickerMode);
+    }
+  }
+
+  @override
+  void dispose() {
+    CoachChatController.insightsSegment.removeListener(_onSegmentChanged);
+    CoachChatController.briefingCollapseSignal
+        .removeListener(_requestCollapse);
+    _tickerMode?.removeListener(_onTickerMode);
+    super.dispose();
+  }
+
+  void _onSegmentChanged() {
+    final segment = CoachChatController.insightsSegment.value;
+    if (segment == _lastSegment) return;
+    _lastSegment = segment;
+    // plus: only leaving Coach folds the card — arriving on it (the
+    // pager's initial report, a pageRequest jump) must not.
+    if (segment != 1) _requestCollapse();
+  }
+
+  void _onTickerMode() {
+    if (!(_tickerMode?.value.enabled ?? true)) _requestCollapse();
+  }
+
+  /// plus: folds the expanded report back to the one-line row. No-op
+  /// when there is no briefing report to fold or it is already folded.
+  void _requestCollapse() {
+    if (!mounted || _expanded == false) return;
+    final controller = context.read<CoachChatController>();
+    final todayKey = fuelDayKey(AppClock.today());
+    if (controller.briefingFor(todayKey) == null) return;
+    setState(() => _expanded = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,72 +152,77 @@ class _CoachBriefingCardState extends State<CoachBriefingCard> {
           ),
         );
       }
-      return FuelCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  LucideIcons.sparkles,
-                  size: 17,
-                  color: context.colors.primary,
+      // plus: a tap anywhere outside the expanded card folds it back to
+      // the one-line row; taps inside (Refresh, the hide chevron) don't.
+      return TapRegion(
+        onTapOutside: (_) => _requestCollapse(),
+        child: FuelCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    LucideIcons.sparkles,
+                    size: 17,
+                    color: context.colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.plus_coach_briefing,
+                      style: sheetHeadingStyle(context, size: 15),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      _generatedLabel(l10n, report, locale, stale: stale),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sheetBodyStyle(context, size: 11.5),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.plus_coach_briefing_hide,
+                    icon: const Icon(LucideIcons.chevronUp, size: 16),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() => _expanded = false),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                report.content,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.45,
+                  color: context.colors.onSurface,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l10n.plus_coach_briefing,
-                    style: sheetHeadingStyle(context, size: 15),
+              ),
+              const SizedBox(height: 10),
+              if (stale)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FuelButton(
+                    label: l10n.plus_coach_refresh_briefing,
+                    icon: LucideIcons.refreshCw,
+                    expand: false,
+                    tonal: true,
+                    onPressed: generating
+                        ? null
+                        : () => generateCoachBriefing(context, controller),
                   ),
                 ),
-                Flexible(
-                  child: Text(
-                    _generatedLabel(l10n, report, locale, stale: stale),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sheetBodyStyle(context, size: 11.5),
-                  ),
-                ),
-                IconButton(
-                  tooltip: l10n.plus_coach_briefing_hide,
-                  icon: const Icon(LucideIcons.chevronUp, size: 16),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => _expanded = false),
+              if (controller.briefingError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.plus_coach_briefing_error,
+                  style: sheetBodyStyle(context, size: 12),
                 ),
               ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              report.content,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.45,
-                color: context.colors.onSurface,
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (stale)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FuelButton(
-                  label: l10n.plus_coach_refresh_briefing,
-                  icon: LucideIcons.refreshCw,
-                  expand: false,
-                  tonal: true,
-                  onPressed: generating
-                      ? null
-                      : () => generateCoachBriefing(context, controller),
-                ),
-              ),
-            if (controller.briefingError != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                l10n.plus_coach_briefing_error,
-                style: sheetBodyStyle(context, size: 12),
-              ),
             ],
-          ],
+          ),
         ),
       );
     }

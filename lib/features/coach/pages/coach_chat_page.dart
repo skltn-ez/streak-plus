@@ -60,6 +60,7 @@ class CoachChatView extends StatefulWidget {
 class _CoachChatViewState extends State<CoachChatView> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  final _focus = FocusNode();
 
   // plus: keep the tail pinned while the composer grows or the keyboard
   // opens — but never yank the list when the user scrolled up to read.
@@ -71,6 +72,7 @@ class _CoachChatViewState extends State<CoachChatView> {
     super.initState();
     _input.addListener(_onInputChanged);
     _scroll.addListener(_onScroll);
+    _focus.addListener(_onComposerFocus);
     // plus: consume a pending "open this conversation" request from the
     // settings Chat history list (survives until the Coach segment is
     // built, so it also works on first visit).
@@ -86,7 +88,22 @@ class _CoachChatViewState extends State<CoachChatView> {
     _input.dispose();
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _focus.removeListener(_onComposerFocus);
+    _focus.dispose();
     super.dispose();
+  }
+
+  // plus: a user-driven scroll (not the programmatic tail-pinning) folds
+  // the expanded daily briefing.
+  bool _onUserScroll(UserScrollNotification notification) {
+    CoachChatController.briefingCollapseSignal.value++;
+    return false;
+  }
+
+  void _onComposerFocus() {
+    if (_focus.hasFocus) {
+      CoachChatController.briefingCollapseSignal.value++;
+    }
   }
 
   void _onScroll() {
@@ -190,10 +207,14 @@ class _CoachChatViewState extends State<CoachChatView> {
               ),
             ),
             Expanded(
-              child: _body(context, l10n, controller, name),
+              child: NotificationListener<UserScrollNotification>(
+                onNotification: _onUserScroll,
+                child: _body(context, l10n, controller, name),
+              ),
             ),
             _Composer(
               controller: _input,
+              focusNode: _focus,
               hint: l10n.plus_coach_input_hint(name),
               sending: controller.isSending,
               canSend: controller.hasProvider,
@@ -359,6 +380,7 @@ class _NoProvider extends StatelessWidget {
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
+    required this.focusNode,
     required this.hint,
     required this.sending,
     required this.canSend,
@@ -367,6 +389,7 @@ class _Composer extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String hint;
   final bool sending;
   final bool canSend;
@@ -398,6 +421,7 @@ class _Composer extends StatelessWidget {
           Expanded(
             child: AppTextField(
               controller: controller,
+              focusNode: focusNode,
               hint: hint,
               // plus: single line that grows to ~5 lines before scrolling.
               maxLines: 5,

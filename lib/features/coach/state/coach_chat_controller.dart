@@ -202,6 +202,12 @@ class CoachChatController extends ChangeNotifier {
   /// collapses when the user switches away from Coach.
   static final ValueNotifier<int> insightsSegment = ValueNotifier(0);
 
+  /// plus: bumped whenever the chat wants the expanded daily briefing
+  /// folded — a user scroll or composer focus. The card listens and
+  /// collapses once per bump; outside taps and segment/tab switches are
+  /// handled inside the card itself.
+  static final ValueNotifier<int> briefingCollapseSignal = ValueNotifier(0);
+
   /// plus: asks the app to show [conversationId] inside Insights → Coach.
   /// The Coach segment is the second page of the Insights pager.
   static void requestOpenConversation(String conversationId) {

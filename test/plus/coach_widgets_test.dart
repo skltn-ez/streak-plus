@@ -9,6 +9,7 @@ import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/features/coach/pages/coach_chat_page.dart';
+import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/coach/widgets/coach_briefing_card.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
 
@@ -138,6 +139,115 @@ void main() {
         LocalStore.setting('coachBriefingReadDay', ''),
         fuelDayKey(AppClock.today()),
       );
+    });
+
+    // plus: auto-collapse — the expanded briefing folds on an outside
+    // tap, a chat scroll, composer focus and a Stats|Coach segment
+    // switch (or a tab switch, via TickerMode).
+    Future<void> seedExpandedBriefing(WidgetTester tester) =>
+        tester.runAsync(() async {
+          await _seedCoachProvider();
+          await LocalStore.writeCoachReport(CoachReport(
+            id: 'r1',
+            kind: CoachReport.kindDailyBriefing,
+            localDate: fuelDayKey(AppClock.today()),
+            content: 'Brief text here',
+            contextFingerprint: 'stale',
+            generatedAtMs: DateTime.now().millisecondsSinceEpoch,
+            providerName: 'P',
+          ));
+        });
+
+    testWidgets('collapses on a tap outside the card', (tester) async {
+      await seedExpandedBriefing(tester);
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          body: Column(
+            children: [
+              CoachBriefingCard(),
+              Expanded(child: Center(child: Text('chat area'))),
+            ],
+          ),
+        ),
+      );
+      expect(find.text('Brief text here'), findsOneWidget);
+
+      // A tap inside the card (the briefing text) keeps it open.
+      await tester.tap(find.text('Brief text here'));
+      await tester.pumpAndSettle();
+      expect(find.text('Brief text here'), findsOneWidget);
+
+      await tester.tap(find.text('chat area'));
+      await tester.pumpAndSettle();
+      expect(find.text('Brief text here'), findsNothing);
+      expect(find.text('Daily briefing · tap to read'), findsOneWidget);
+    });
+
+    testWidgets('collapses when the Insights segment switches away',
+        (tester) async {
+      await seedExpandedBriefing(tester);
+      await pumpScreen(
+        tester,
+        const Scaffold(body: CoachBriefingCard()),
+      );
+      expect(find.text('Brief text here'), findsOneWidget);
+
+      // Simulate the pager reporting Coach (1) then Stats (0).
+      CoachChatController.insightsSegment.value = 1;
+      await tester.pump();
+      CoachChatController.insightsSegment.value = 0;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Brief text here'), findsNothing);
+      expect(find.text('Daily briefing · tap to read'), findsOneWidget);
+      addTearDown(() => CoachChatController.insightsSegment.value = 0);
+    });
+
+    testWidgets('collapses when the composer gains focus', (tester) async {
+      await seedExpandedBriefing(tester);
+      await pumpScreen(tester, const Scaffold(body: CoachChatPage()));
+      expect(find.text('Brief text here'), findsOneWidget);
+
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Brief text here'), findsNothing);
+      expect(find.text('Daily briefing · tap to read'), findsOneWidget);
+    });
+
+    testWidgets('collapses when the chat is scrolled', (tester) async {
+      await tester.runAsync(() async {
+        await _seedCoachProvider();
+        await LocalStore.writeCoachReport(CoachReport(
+          id: 'r1',
+          kind: CoachReport.kindDailyBriefing,
+          localDate: fuelDayKey(AppClock.today()),
+          content: 'Brief text here',
+          contextFingerprint: 'stale',
+          generatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          providerName: 'P',
+        ));
+        final conversation = CoachConversation.create(title: 'Chat');
+        await LocalStore.writeCoachConversation(conversation);
+        for (var i = 0; i < 30; i++) {
+          await LocalStore.writeCoachMessage(CoachChatMessage.create(
+            role: CoachChatMessage.roleUser,
+            content: 'message $i',
+            createdAtMs: i,
+            localDate: '2025-01-01',
+            conversationId: conversation.id,
+          ));
+        }
+      });
+      await pumpScreen(tester, const Scaffold(body: CoachChatPage()));
+      expect(find.text('Brief text here'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Brief text here'), findsNothing);
+      expect(find.text('Daily briefing · tap to read'), findsOneWidget);
     });
   });
 
