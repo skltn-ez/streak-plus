@@ -66,6 +66,7 @@ import 'package:streak/features/fuel/pages/fuel_page.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/widgets/morph_menu.dart';
+import 'package:streak/core/widgets/view_selector.dart'; // plus: shared Plan segment control
 import 'package:streak/core/extensions/color_extensions.dart';
 
 class HomePage extends StatefulWidget {
@@ -1168,6 +1169,8 @@ class _ReorderBanner extends StatelessWidget {
   }
 }
 
+// plus: delegates to the shared ViewSelector so PlanPage can reuse the same
+// control; visuals are unchanged.
 class _ViewSelector extends StatelessWidget {
   const _ViewSelector({required this.mode, required this.onChanged});
 
@@ -1176,76 +1179,16 @@ class _ViewSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.colors;
     final options = [
       (HeatmapMode.week, context.l10n.week),
       (HeatmapMode.month, context.l10n.month),
       (HeatmapMode.year, context.l10n.year),
     ];
     final index = options.indexWhere((option) => option.$1 == mode);
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: AnimatedAlign(
-              alignment: Alignment(-1 + index.toDouble(), 0),
-              duration: const Duration(milliseconds: 380),
-              curve: Curves.easeOutBack,
-              child: FractionallySizedBox(
-                widthFactor: 1 / options.length,
-                heightFactor: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.primary.withValues(alpha: 0.3),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              for (final (value, label) in options)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: value == mode,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onChanged(value),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        child: AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 220),
-                          style: DefaultTextStyle.of(context).style.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: value == mode
-                                ? scheme.onPrimary
-                                : context.tokens.muted,
-                          ),
-                          child: Text(label, textAlign: TextAlign.center),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+    return ViewSelector(
+      labels: [for (final (_, label) in options) label],
+      index: index,
+      onChanged: (i) => onChanged(options[i].$1),
     );
   }
 }

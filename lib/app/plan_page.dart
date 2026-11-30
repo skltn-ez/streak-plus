@@ -3,13 +3,15 @@ import 'package:provider/provider.dart';
 import 'package:streak/core/express/express_tabs.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/minimal/minimal_kit.dart';
+import 'package:streak/core/widgets/view_selector.dart';
 import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
-import 'package:streak/features/settings/widgets/settings_rows.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
 
 // plus: the Plan tab merges the day timeline and the to-do list as two
-// segments; the segment choice lives only in memory.
+// segments; the segment choice lives only in memory. The selector reuses
+// Today's Week/Month/Year control per style and the whole page sits inside
+// one SafeArea so the child Scaffolds do not double the top inset.
 class PlanPage extends StatefulWidget {
   const PlanPage({super.key});
 
@@ -37,32 +39,25 @@ class _PlanPageState extends State<PlanPage> {
             onChanged: pick,
             expand: true,
           )
-        : Align(
-            alignment: Alignment.centerLeft,
-            child: Segmented(
-              options: labels,
-              index: _segment,
-              onChanged: pick,
-            ),
-          );
+        : ViewSelector(labels: labels, index: _segment, onChanged: pick);
 
-    return Column(
-      children: [
-        SafeArea(
-          bottom: false,
-          child: Container(
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          Container(
             color: Theme.of(context).scaffoldBackgroundColor,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: selector,
           ),
-        ),
-        Expanded(
-          child: IndexedStack(
-            index: _segment,
-            children: const [DayTimelinePage(), TodosPage()],
+          Expanded(
+            child: IndexedStack(
+              index: _segment,
+              children: const [DayTimelinePage(), TodosPage()],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
