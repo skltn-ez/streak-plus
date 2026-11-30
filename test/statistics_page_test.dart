@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
 import 'package:streak/features/statistics/widgets/stat_donut.dart';
@@ -36,8 +37,10 @@ void main() {
     await _seedTwo(tester);
     await pumpScreen(tester, const StatisticsPage());
 
-    // plus: the tab is titled "Insights" since phase 4.
-    expect(find.text('Insights'), findsOneWidget);
+    // plus: no title anymore — the Stats|Coach selector is the first
+    // element under the status bar.
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(SegmentedSelector), findsOneWidget);
     expect(find.byType(YearHeatmap), findsOneWidget);
     expect(find.text('Completions'), findsOneWidget);
     expect(find.text('Best streak'), findsOneWidget);
@@ -71,8 +74,10 @@ void main() {
     await _seedTwo(tester);
     await pumpScreen(tester, const StatisticsPage(), minimal: true);
 
-    // plus: the tab is titled "Insights" since phase 4.
-    expect(find.text('Insights'), findsOneWidget);
+    // plus: no title anymore — the Stats|Coach selector is the first
+    // element under the status bar.
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(SegmentedSelector), findsOneWidget);
     expect(find.byType(YearHeatmap), findsOneWidget);
     await scrollToEnd(tester);
     expect(find.byType(HabitDonut), findsNothing);
