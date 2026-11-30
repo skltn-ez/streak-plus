@@ -42,6 +42,7 @@ dependencies:
   video_player_win: ^3.2.2
   http: ^1.6.0
   flutter_secure_storage: 9.2.4
+  device_calendar_plus: ^0.8.1
 
 dev_dependencies:
   flutter_test:
