@@ -68,6 +68,9 @@ import 'package:streak/features/fuel/widgets/calories_left_card.dart';
 // plus: phase-3 Today 2x2 grid cards (weight + left-this-month).
 import 'package:streak/features/habits/widgets/today_weight_card.dart';
 import 'package:streak/features/habits/widgets/today_wallet_card.dart';
+// plus: phase 4 coach — ✨ sheet button + Today briefing card.
+import 'package:streak/features/coach/widgets/coach_briefing_card.dart';
+import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/widgets/morph_menu.dart';
@@ -537,6 +540,9 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                   onTap: () => _openFilter(settings),
                 ),
                 const SizedBox(width: 10),
+                // plus: phase 4 coach — ✨ sheet button.
+                const CoachSheetButton(screen: 'today'),
+                const SizedBox(width: 10),
                 // plus: settings gear takes the place of the old "+ New".
                 MorphMenuButton(
                   icon: LucideIcons.settings,
@@ -567,7 +573,10 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                 ),
                 const SizedBox(width: 8),
                 const FocusPill(glass: true),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
+                // plus: phase 4 coach — ✨ sheet button.
+                const CoachSheetButton(screen: 'today'),
+                const SizedBox(width: 4),
                 // plus: settings gear where the "+ New" pill used to be.
                 GlassIconButton(
                   icon: LucideIcons.settings,
@@ -622,6 +631,8 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
               icon: const Icon(LucideIcons.chartColumn),
               onPressed: () => AppNavigator.push(const StatisticsPage()),
             ),
+          // plus: phase 4 coach — ✨ sheet button (express + minimal rail).
+          if (!_reordering) const CoachSheetButton(screen: 'today'),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: _reordering
@@ -934,12 +945,20 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                       ],
                     )
                   : header;
-              final headed = strip == null
-                  ? headerWithCard
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [strip, headerWithCard],
-                    );
+              // plus: phase 4 coach — the daily-briefing card sits under
+              // the header in every style; it hides itself without a
+              // configured provider.
+              final headed = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (strip != null) ...[strip, const SizedBox(height: 12)],
+                  headerWithCard,
+                  if (!_reordering) ...[
+                    const SizedBox(height: 12),
+                    const CoachBriefingCard(),
+                  ],
+                ],
+              );
 
               final ValueChanged<Habit>? swipe = settings.swipeCards
                   ? (habit) => _toggle(habit, today)

@@ -13,6 +13,8 @@ import 'package:streak/core/widgets/section_label.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/core/widgets/top_fade.dart';
 import 'package:streak/features/fuel/widgets/fuel_kit.dart';
+// plus: phase 4 coach — ✨ sheet button in the tab header.
+import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/wallet/data/wallet_transaction.dart';
 import 'package:streak/features/wallet/pages/budget_sheet.dart';
@@ -111,7 +113,10 @@ class _WalletPageState extends State<WalletPage> {
 
     if (express) {
       return Scaffold(
-        appBar: expressBar(),
+        // plus: phase 4 coach — ✨ sheet button.
+        appBar: expressBar(
+          actions: const [CoachSheetButton(screen: 'wallet')],
+        ),
         floatingActionButton: WalletAddFab(onPressed: _openAddSheet),
         body: SafeArea(top: false, child: body),
       );
@@ -121,6 +126,8 @@ class _WalletPageState extends State<WalletPage> {
       appBar: AppBar(
         toolbarHeight: minimal ? 52 : null,
         title: minimal ? null : Text(l10n.plus_wallet),
+        // plus: phase 4 coach — ✨ sheet button.
+        actions: const [CoachSheetButton(screen: 'wallet')],
         leading: minimal && Navigator.of(context).canPop()
             ? IconButton(
                 icon: const Icon(LucideIcons.arrowLeft),

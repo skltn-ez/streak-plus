@@ -1,0 +1,380 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
+import 'package:streak/app/theme/app_tokens.dart';
+import 'package:streak/core/extensions/date_extensions.dart';
+import 'package:streak/core/i18n/l10n.dart';
+import 'package:streak/core/routing/app_navigator.dart';
+import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/utils/responsive.dart';
+import 'package:streak/core/widgets/app_confirm_dialog.dart';
+import 'package:streak/core/widgets/app_text_field.dart';
+import 'package:streak/core/widgets/sheet_type.dart';
+import 'package:streak/features/coach/data/coach_message.dart';
+import 'package:streak/features/coach/pages/coach_settings_page.dart';
+import 'package:streak/features/coach/state/coach_chat_controller.dart';
+import 'package:streak/features/coach/state/coach_providers_controller.dart';
+import 'package:streak/features/coach/widgets/coach_kit.dart';
+import 'package:streak/features/coach/widgets/coach_message_bubble.dart';
+import 'package:streak/features/fuel/data/fuel_dates.dart';
+
+/// The Coach segment of Insights (phase-coach §5): the persisted chat
+/// thread from `plus_coach_messages`, the composer, streaming deltas,
+/// retry/stop, suggestion confirm cards and "Clear history".
+///
+/// The same [CoachChatView] renders inside the ✨ sheet with an
+/// ephemeral controller — [screen] then carries the origin key into the
+/// request context.
+class CoachChatPage extends StatelessWidget {
+  const CoachChatPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<CoachChatController>();
+    return CoachChatView(controller: controller);
+  }
+}
+
+class CoachChatView extends StatefulWidget {
+  const CoachChatView({
+    super.key,
+    required this.controller,
+    this.screen,
+    this.showHeader = true,
+  });
+
+  final CoachChatController controller;
+
+  /// Sheet-origin key forwarded to [CoachChatController.send].
+  final String? screen;
+
+  /// The Insights segment shows a slim header (coach name + clear
+  /// history); the ✨ sheet supplies its own title instead.
+  final bool showHeader;
+
+  @override
+  State<CoachChatView> createState() => _CoachChatViewState();
+}
+
+class _CoachChatViewState extends State<CoachChatView> {
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _jumpToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
+
+  Future<void> _send() async {
+    final text = _input.text;
+    if (text.trim().isEmpty) return;
+    _input.clear();
+    await sendCoachMessage(
+      context,
+      widget.controller,
+      text,
+      screen: widget.screen,
+    );
+    _jumpToEnd();
+  }
+
+  Future<void> _clearHistory() async {
+    final l10n = context.l10n;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: l10n.plus_coach_history,
+      message: l10n.plus_coach_clear_history_confirm,
+      confirmLabel: l10n.plus_coach_clear_history,
+      icon: LucideIcons.trash2,
+    );
+    if (confirmed != true || !mounted) return;
+    await widget.controller.clearHistory();
+    if (mounted) {
+      AppSnackbar.success(context, l10n.plus_coach_history_cleared);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final controller = widget.controller;
+    final name = context
+        .watch<CoachProvidersController>()
+        .coachSettings
+        .coachName;
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        // Keep the tail pinned while a reply streams in.
+        if (controller.isSending || controller.streamingText != null) {
+          _jumpToEnd();
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.showHeader)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20 + MediaQuery.paddingOf(context).left,
+                  10,
+                  20 + MediaQuery.paddingOf(context).right,
+                  4,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      LucideIcons.sparkles,
+                      size: 16,
+                      color: context.colors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sheetHeadingStyle(context, size: 15),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.plus_coach_clear_history,
+                      icon: const Icon(LucideIcons.trash2, size: 18),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: controller.messages.isEmpty
+                          ? null
+                          : _clearHistory,
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: _body(context, l10n, controller, name),
+            ),
+            _Composer(
+              controller: _input,
+              hint: l10n.plus_coach_input_hint(name),
+              sending: controller.isSending,
+              canSend: controller.hasProvider,
+              onSend: _send,
+              onStop: controller.stop,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    AppLocalizations l10n,
+    CoachChatController controller,
+    String name,
+  ) {
+    if (!controller.hasProvider) {
+      return _NoProvider(l10n: l10n);
+    }
+    final messages = controller.messages;
+    final streaming = controller.streamingText;
+    final empty =
+        messages.isEmpty && !controller.isSending && streaming == null;
+
+    if (empty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                LucideIcons.sparkles,
+                size: 34,
+                color: context.colors.primary.withValues(alpha: 0.7),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                l10n.plus_coach_chat_empty_title,
+                textAlign: TextAlign.center,
+                style: sheetHeadingStyle(context, size: 17),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                l10n.plus_coach_chat_empty_sub,
+                textAlign: TextAlign.center,
+                style: sheetBodyStyle(context),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final wide = isWideLayout(context);
+    return ListView(
+      controller: _scroll,
+      padding: EdgeInsets.fromLTRB(
+        wide ? 24 : 16,
+        12,
+        wide ? 24 : 16,
+        12,
+      ),
+      children: [
+        for (final message in messages)
+          CoachMessageBubble(message: message, controller: controller),
+        // In-flight reply: live partial text as an assistant bubble, or
+        // the "thinking" hint until the first delta arrives.
+        if (streaming != null && streaming.isNotEmpty)
+          CoachMessageBubble(
+            message: CoachChatMessage.create(
+              role: CoachChatMessage.roleAssistant,
+              content: streaming,
+              localDate: _todayKey,
+            ),
+            controller: controller,
+          )
+        else if (controller.isSending)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, right: 40),
+            child: Text(
+              l10n.plus_coach_thinking(name),
+              style: sheetBodyStyle(context, size: 12.5),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String get _todayKey => fuelDayKey(AppClock.today());
+}
+
+/// Zero-provider state (phase-coach §1): honest setup card pointing to
+/// the coach settings — the rest of the app is unaffected.
+class _NoProvider extends StatelessWidget {
+  const _NoProvider({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.sparkles,
+              size: 34,
+              color: context.tokens.muted,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              l10n.plus_coach_no_provider_title,
+              textAlign: TextAlign.center,
+              style: sheetHeadingStyle(context, size: 17),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.plus_coach_no_provider_chat_sub,
+              textAlign: TextAlign.center,
+              style: sheetBodyStyle(context),
+            ),
+            const SizedBox(height: 14),
+            TextButton.icon(
+              onPressed: () => AppNavigator.push(const CoachSettingsPage()),
+              icon: const Icon(LucideIcons.settings, size: 16),
+              label: Text(l10n.plus_coach_open_settings),
+              style: TextButton.styleFrom(
+                foregroundColor: context.colors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Composer row: multiline field + send/stop button. Send is disabled
+/// without an active provider (the empty state above explains why).
+class _Composer extends StatelessWidget {
+  const _Composer({
+    required this.controller,
+    required this.hint,
+    required this.sending,
+    required this.canSend,
+    required this.onSend,
+    required this.onStop,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final bool sending;
+  final bool canSend;
+  final VoidCallback onSend;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = context.colors;
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        10 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(
+          top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: AppTextField(
+              controller: controller,
+              hint: hint,
+              maxLines: 4,
+            ),
+          ),
+          const SizedBox(width: 8),
+          sending
+              ? IconButton.filled(
+                  onPressed: onStop,
+                  icon: const Icon(LucideIcons.square, size: 16),
+                  tooltip: l10n.plus_coach_stop,
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
+                  ),
+                )
+              : IconButton.filled(
+                  onPressed: canSend ? onSend : null,
+                  icon: const Icon(LucideIcons.send, size: 18),
+                  tooltip: l10n.plus_coach_send,
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
+                    disabledBackgroundColor:
+                        scheme.surfaceContainerHighest,
+                    disabledForegroundColor: context.tokens.muted,
+                  ),
+                ),
+        ],
+      ),
+    );
+  }
+}

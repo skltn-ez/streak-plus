@@ -33,6 +33,11 @@ import 'package:streak/features/statistics/widgets/wallet_insights.dart'; // plu
 import 'package:streak/features/statistics/widgets/year_heatmap.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/extensions/color_extensions.dart';
+// plus: phase 4 coach — Stats | Coach segments + ✨ sheet button.
+import 'package:streak/core/widgets/segment_pager.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
+import 'package:streak/features/coach/pages/coach_chat_page.dart';
+import 'package:streak/features/coach/widgets/coach_kit.dart';
 
 class StatisticsPage extends StatefulWidget {
   const StatisticsPage({super.key});
@@ -84,8 +89,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(context.l10n.statistics),
+        // plus: phase 4 coach — ✨ sheet button in the tab header.
+        actions: const [CoachSheetButton(screen: 'insights_stats')],
       ),
-      body: Stack(
+      // plus: phase 4 coach — Stats | Coach segments, swipeable like
+      // FuelPage/PlanPage.
+      body: SegmentPager(
+        children: [
+          Stack(
         children: [
           NotificationListener<ScrollUpdateNotification>(
         onNotification: (note) {
@@ -340,7 +351,28 @@ class _StatisticsPageState extends State<StatisticsPage> {
             scrolled: _scrolled,
             height: MediaQuery.paddingOf(context).top + kToolbarHeight * 2 + 40,
           ),
-        ],
+          ],
+        ),
+        // plus: phase 4 coach — the Coach segment (chat + suggestions).
+        const CoachChatPage(),
+      ],
+      headerBuilder: (context, index, fraction, onSelect) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20 + MediaQuery.paddingOf(context).left,
+          8,
+          20 + MediaQuery.paddingOf(context).right,
+          8,
+        ),
+        child: SegmentedSelector(
+          labels: [
+            context.l10n.plus_coach_stats_segment,
+            context.l10n.plus_coach,
+          ],
+          index: index,
+          fraction: fraction,
+          onChanged: onSelect,
+        ),
+      ),
       ),
     );
   }

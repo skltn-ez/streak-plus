@@ -11,6 +11,11 @@ import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/utils/responsive.dart';
 import 'package:streak/core/widgets/app_empty_state.dart';
 import 'package:streak/core/widgets/stat_columns.dart';
+// plus: phase 4 coach — Stats | Coach segments + ✨ sheet button.
+import 'package:streak/core/widgets/segment_pager.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
+import 'package:streak/features/coach/pages/coach_chat_page.dart';
+import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/focus/pages/focus_stats_page.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
@@ -97,8 +102,15 @@ class _MinimalStatisticsPageState extends State<MinimalStatisticsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(toolbarHeight: 52),
-      body: Consumer<HabitsController>(
+      appBar: AppBar(
+        toolbarHeight: 52,
+        // plus: phase 4 coach — ✨ sheet button in the tab header.
+        actions: const [CoachSheetButton(screen: 'insights_stats')],
+      ),
+      // plus: phase 4 coach — Stats | Coach segments, swipeable.
+      body: SegmentPager(
+        children: [
+          Consumer<HabitsController>(
         builder: (context, controller, _) {
           final all = controller.habits;
           if (all.isEmpty) {
@@ -287,6 +299,27 @@ class _MinimalStatisticsPageState extends State<MinimalStatisticsPage> {
             ),
           );
         },
+          ),
+          // plus: phase 4 coach — the Coach segment (chat + suggestions).
+          const CoachChatPage(),
+        ],
+        headerBuilder: (context, index, fraction, onSelect) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20 + MediaQuery.paddingOf(context).left,
+            8,
+            20 + MediaQuery.paddingOf(context).right,
+            8,
+          ),
+          child: SegmentedSelector(
+            labels: [
+              context.l10n.plus_coach_stats_segment,
+              context.l10n.plus_coach,
+            ],
+            index: index,
+            fraction: fraction,
+            onChanged: onSelect,
+          ),
+        ),
       ),
     );
   }
