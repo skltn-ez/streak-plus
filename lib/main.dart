@@ -242,6 +242,11 @@ void _run() {
             nutrition: context.read<NutritionController>(),
             wallet: context.read<WalletController>(),
             habits: context.read<HabitsController>(),
+            // plus: context expansion
+            todos: context.read<TodosController>(),
+            notes: context.read<NotesController>(),
+            calendar: context.read<CalendarController>(),
+            focus: context.read<FocusController>(),
           ),
         ),
         // plus: phase-calendar — device calendar + class timetable.

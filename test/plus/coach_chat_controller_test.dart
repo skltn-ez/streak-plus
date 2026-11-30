@@ -12,8 +12,12 @@ import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
+import 'package:streak/features/focus/data/focus_session.dart';
+import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
 import 'package:streak/features/fuel/state/fuel_controller.dart';
+import 'package:streak/features/todos/data/todo.dart';
+import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/services/plus/coach_client.dart';
 import 'package:streak/services/plus/secure_key_store.dart';
 
@@ -618,6 +622,64 @@ void main() {
       final long = CoachConversation.titleFromMessage('x' * 100);
       expect(long.length, CoachConversation.maxTitleLength + 1);
       expect(long.endsWith('…'), isTrue);
+    });
+  });
+
+  group('context snapshot — section toggles', () {
+    // plus: context expansion — the live _snapshotInput path (no
+    // inputBuilder) must honor the "What the coach can see" settings.
+    Map<String, Object?> contextOf(_FakeCoachClient fake, int request) {
+      final system = fake.requests[request].first.content;
+      final marker = 'Context JSON: ';
+      final json = system.substring(system.indexOf(marker) + marker.length);
+      return jsonDecode(json) as Map<String, Object?>;
+    }
+
+    test('settings toggles gate todos/focus in the sent context', () async {
+      await LocalStore.writeTodo(Todo(
+        id: 't1',
+        text: 'Buy milk\noat only',
+        createdAt: DateTime(2025, 6, 9),
+        tags: const ['grocery'],
+      ));
+      await LocalStore.writeFocusSession(FocusSession(
+        id: 'f1',
+        habitId: 'h1',
+        targetMinutes: 25,
+        seconds: 1800,
+        completed: true,
+        startedAt: DateTime(2025, 6, 10, 9),
+      ));
+
+      final providers = await _seedProviders();
+      await providers.saveCoachSettings(shareTodosWithCoach: false);
+      final fake = _FakeCoachClient()..queue.add('ok');
+      // No inputBuilder → the real snapshot path runs.
+      final controller = CoachChatController(
+        providers: providers,
+        todos: TodosController(),
+        focus: FocusController(),
+        clientFor: (_) async => fake,
+        today: () => _today,
+      );
+
+      expect(await controller.send('hi'), isTrue);
+      var ctx = contextOf(fake, 0);
+      expect(ctx.containsKey('todos'), isFalse);
+      final focus = ctx['focus_week'] as Map;
+      expect(focus['sessions'], 1);
+      expect(focus['minutes'], 30);
+
+      // Flip the toggle → next send includes the section.
+      await providers.saveCoachSettings(shareTodosWithCoach: true);
+      expect(await controller.send('again'), isTrue);
+      ctx = contextOf(fake, 1);
+      final todos = ctx['todos'] as Map;
+      final open = todos['open'] as List;
+      expect(open, hasLength(1));
+      expect((open.single as Map)['title'], 'Buy milk');
+      expect((open.single as Map)['notes'], 'oat only');
+      expect((open.single as Map)['tags'], ['grocery']);
     });
   });
 }

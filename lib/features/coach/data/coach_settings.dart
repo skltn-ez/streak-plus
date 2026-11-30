@@ -20,6 +20,12 @@ class CoachSettings {
     this.coachName = 'Coach',
     this.personality = '',
     this.shareSpendingWithCoach = false,
+    // plus: context expansion — per-section "What the coach can see"
+    // toggles. All default ON; spending stays the historical opt-in.
+    this.shareHabitsWithCoach = true,
+    this.shareTodosWithCoach = true,
+    this.shareCalendarWithCoach = true,
+    this.shareFocusWithCoach = true,
     this.disclosureAcceptedAt,
     this.updatedAt = 0,
   });
@@ -34,6 +40,21 @@ class CoachSettings {
   /// Default OFF.
   final bool shareSpendingWithCoach;
 
+  /// plus: include habits (names, schedules, streaks, day notes) in the
+  /// coach context. Default ON.
+  final bool shareHabitsWithCoach;
+
+  /// plus: include to-dos in the coach context. Default ON.
+  final bool shareTodosWithCoach;
+
+  /// plus: include today's/tomorrow's calendar events in the coach
+  /// context (only while calendar sync is enabled + granted). Default ON.
+  final bool shareCalendarWithCoach;
+
+  /// plus: include this week's focus sessions in the coach context.
+  /// Default ON.
+  final bool shareFocusWithCoach;
+
   /// Epoch milliseconds of the first-use disclosure acceptance, or null.
   final int? disclosureAcceptedAt;
 
@@ -44,6 +65,10 @@ class CoachSettings {
     String? coachName,
     String? personality,
     bool? shareSpendingWithCoach,
+    bool? shareHabitsWithCoach,
+    bool? shareTodosWithCoach,
+    bool? shareCalendarWithCoach,
+    bool? shareFocusWithCoach,
     int? disclosureAcceptedAt,
     bool clearDisclosure = false,
     int? updatedAt,
@@ -53,6 +78,14 @@ class CoachSettings {
         personality: personality ?? this.personality,
         shareSpendingWithCoach:
             shareSpendingWithCoach ?? this.shareSpendingWithCoach,
+        shareHabitsWithCoach:
+            shareHabitsWithCoach ?? this.shareHabitsWithCoach,
+        shareTodosWithCoach:
+            shareTodosWithCoach ?? this.shareTodosWithCoach,
+        shareCalendarWithCoach:
+            shareCalendarWithCoach ?? this.shareCalendarWithCoach,
+        shareFocusWithCoach:
+            shareFocusWithCoach ?? this.shareFocusWithCoach,
         disclosureAcceptedAt: clearDisclosure
             ? null
             : (disclosureAcceptedAt ?? this.disclosureAcceptedAt),
@@ -63,6 +96,10 @@ class CoachSettings {
         'coachName': coachName,
         'personality': personality,
         'shareSpendingWithCoach': shareSpendingWithCoach,
+        'shareHabitsWithCoach': shareHabitsWithCoach,
+        'shareTodosWithCoach': shareTodosWithCoach,
+        'shareCalendarWithCoach': shareCalendarWithCoach,
+        'shareFocusWithCoach': shareFocusWithCoach,
         'disclosureAcceptedAt': disclosureAcceptedAt,
         'updatedAt': updatedAt,
       };
@@ -83,6 +120,15 @@ class CoachSettings {
     if (share != null && share is! bool) {
       throw const FormatException('coach shareSpending not a bool');
     }
+    // plus: section toggles — absent keys default ON (context expansion
+    // rolled out enabled); present keys must be bools.
+    bool sectionFlag(String key) {
+      final value = map[key];
+      if (value != null && value is! bool) {
+        throw FormatException('coach $key not a bool');
+      }
+      return value != false;
+    }
     final disclosure = map['disclosureAcceptedAt'];
     if (disclosure != null && disclosure is! num) {
       throw const FormatException('coach disclosure not a number');
@@ -97,6 +143,10 @@ class CoachSettings {
           : trimmedName,
       personality: personality as String? ?? '',
       shareSpendingWithCoach: share == true,
+      shareHabitsWithCoach: sectionFlag('shareHabitsWithCoach'),
+      shareTodosWithCoach: sectionFlag('shareTodosWithCoach'),
+      shareCalendarWithCoach: sectionFlag('shareCalendarWithCoach'),
+      shareFocusWithCoach: sectionFlag('shareFocusWithCoach'),
       disclosureAcceptedAt: (disclosure as num?)?.toInt(),
       updatedAt: (updatedAt as num?)?.toInt() ?? 0,
     );

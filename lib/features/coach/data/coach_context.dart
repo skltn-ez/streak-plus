@@ -13,16 +13,28 @@ import 'package:streak/features/fuel/data/weight_entry.dart';
 /// BuildContext, no network. Callers snapshot controller state into
 /// [CoachContextInput] and pass `today` (usually `AppClock.today()`).
 
-/// Hard cap on the serialized context, per spec ~8 KB.
-const coachContextMaxBytes = 8 * 1024;
+/// Hard cap on the serialized context, per spec ~16 KB (context
+/// expansion — habits/todos/calendar/focus joined the older sections).
+const coachContextMaxBytes = 16 * 1024;
 
-/// Context schema version sent to the model.
-const coachContextVersion = 1;
+/// Context schema version sent to the model. v2 added the habits
+/// detail/notes, todos, calendar and focus sections plus per-section
+/// sharing toggles.
+const coachContextVersion = 2;
 
 /// Bounds that keep the serialized context small.
 const _maxHabits = 12;
 const _maxCategories = 8;
 const _maxNameChars = 40;
+const _maxDescriptionChars = 120;
+const _maxNoteChars = 160;
+const _maxTodoTitleChars = 60;
+const _maxTodoBodyChars = 160;
+const _maxTodoTags = 4;
+const _maxOpenTodos = 25;
+const _maxDoneTodos = 10;
+const _maxDayEvents = 8;
+const _maxHabitNotes = 5;
 const _nutritionWindowDays = 7;
 
 /// One day's nutrition snapshot for the context. [marked] mirrors
@@ -58,13 +70,35 @@ class CoachDayNutrition {
   final int waterMl;
 }
 
-/// One habit's weekly completion signal. The caller adapts
-/// `Habit.isCompletedOn` into [isDoneOn]; the builder converts each
-/// 'YYYY-MM-DD' window day to a [DateTime] and calls the predicate —
-/// habit `completions` keys are 'DD-MM-YYYY', a different format the
-/// caller never has to handle.
+/// One day note attached to a habit (Streak+ context expansion). The
+/// builder keeps only notes whose [date] falls inside the 7-day window
+/// ending at `today`, newest first, capped at [_maxHabitNotes].
+class CoachHabitNoteInput {
+  const CoachHabitNoteInput({required this.date, required this.text});
+
+  /// 'YYYY-MM-DD' local date of the note.
+  final String date;
+
+  /// Note body (clipped to [_maxNoteChars] in the output).
+  final String text;
+}
+
+/// One habit's weekly completion signal plus the detail the coach needs
+/// to talk about it (context expansion). The caller adapts `Habit` into
+/// this; the builder converts each 'YYYY-MM-DD' window day to a
+/// [DateTime] and calls [isDoneOn] — habit `completions` keys are
+/// 'DD-MM-YYYY', a different format the caller never has to handle.
 class CoachHabitInput {
-  const CoachHabitInput({required this.name, required this.isDoneOn});
+  const CoachHabitInput({
+    required this.name,
+    required this.isDoneOn,
+    this.description = '',
+    this.category = '',
+    this.schedule = '',
+    this.currentStreak = 0,
+    this.bestStreak = 0,
+    this.notes = const [],
+  });
 
   /// Display name (truncated to [_maxNameChars] in the output).
   final String name;
@@ -72,6 +106,130 @@ class CoachHabitInput {
   /// `habit.isCompletedOn(date)` — returns whether the habit counts as
   /// done on that calendar day.
   final bool Function(DateTime date) isDoneOn;
+
+  /// `habit.description` — clipped to [_maxDescriptionChars].
+  final String description;
+
+  /// `habit.category` label/id as stored — clipped in the output.
+  final String category;
+
+  /// Free-text schedule label computed by the caller ('daily',
+  /// 'Mon, Wed', 'every 3 days'…) — emitted verbatim, clipped.
+  final String schedule;
+
+  /// `habit.currentStreak` / `habit.longestStreak`.
+  final int currentStreak;
+  final int bestStreak;
+
+  /// Recent day notes; filtered to the 7-day window by the builder.
+  final List<CoachHabitNoteInput> notes;
+}
+
+/// One to-do for the context (context expansion). The builder splits
+/// [done] items into "completed in the last 7 days" (titles only) and
+/// open items (title + notes + due + tags).
+class CoachTodoInput {
+  const CoachTodoInput({
+    required this.title,
+    this.notes = '',
+    this.dueDate,
+    this.tags = const [],
+    this.done = false,
+    this.doneAt,
+  });
+
+  /// `Todo.title` — first line of the text.
+  final String title;
+
+  /// `Todo.body` — the remaining lines (the item's notes/description).
+  final String notes;
+
+  /// `Todo.due` as 'YYYY-MM-DD', or null when the item has no due date.
+  final String? dueDate;
+
+  /// `Todo.tags` — clipped and capped at [_maxTodoTags].
+  final List<String> tags;
+
+  /// `Todo.done`.
+  final bool done;
+
+  /// `Todo.doneAt` — only completions inside the 7-day window are
+  /// reported (titles only).
+  final DateTime? doneAt;
+}
+
+/// One calendar event for the context (context expansion). The caller
+/// supplies events overlapping today/tomorrow from the SELECTED
+/// calendars only; the builder buckets them into `today`/`tomorrow`.
+class CoachCalendarEventInput {
+  const CoachCalendarEventInput({
+    required this.title,
+    required this.start,
+    required this.end,
+    this.allDay = false,
+    this.location = '',
+  });
+
+  /// `Event.title`.
+  final String title;
+
+  /// `Event.startDate` (local).
+  final DateTime start;
+
+  /// `Event.endDate` (local, half-open).
+  final DateTime end;
+
+  /// `Event.isAllDay` — all-day events report no clock times.
+  final bool allDay;
+
+  /// `Event.location`.
+  final String location;
+}
+
+/// One focus session for the context (context expansion). The builder
+/// keeps sessions whose local start date falls inside the same week
+/// window as `habits_week` and reports count + total minutes.
+class CoachFocusSessionInput {
+  const CoachFocusSessionInput({
+    required this.startedAt,
+    required this.seconds,
+  });
+
+  /// `FocusSession.startedAt` (local).
+  final DateTime startedAt;
+
+  /// `FocusSession.seconds`.
+  final int seconds;
+}
+
+/// Per-section sharing toggles from coach settings ("What the coach can
+/// see"). The caller maps `CoachSettings` onto this; the builder drops a
+/// section entirely when its flag is false even if the input carries
+/// data. All default ON — spending is the historical opt-in and stays
+/// gated by [CoachContextInput.wallet] being null as well.
+class CoachContextSections {
+  const CoachContextSections({
+    this.habits = true,
+    this.todos = true,
+    this.calendar = true,
+    this.focus = true,
+    this.spending = true,
+  });
+
+  /// Habits & notes (`habits_week`).
+  final bool habits;
+
+  /// To-dos (`todos`).
+  final bool todos;
+
+  /// Calendar events (`calendar`).
+  final bool calendar;
+
+  /// Focus sessions (`focus_week`).
+  final bool focus;
+
+  /// Spending summary (`wallet`) — AND-ed with `wallet != null`.
+  final bool spending;
 }
 
 /// One wallet category total for the spending summary.
@@ -126,6 +284,10 @@ class CoachContextInput {
     this.habits = const [],
     this.habitWeekStart = DateTime.monday,
     this.wallet,
+    this.sections = const CoachContextSections(),
+    this.todos = const [],
+    this.calendarEvents,
+    this.focusSessions = const [],
   });
 
   /// `FuelController.profile` (null until the user sets one up).
@@ -161,6 +323,23 @@ class CoachContextInput {
 
   /// Spending summary — null unless the user shares it.
   final CoachWalletInput? wallet;
+
+  /// Per-section sharing toggles; a false flag drops that section from
+  /// the output entirely.
+  final CoachContextSections sections;
+
+  /// To-dos snapshot (context expansion) — open items plus items
+  /// completed inside the 7-day window. Empty when the user has none.
+  final List<CoachTodoInput> todos;
+
+  /// Calendar events overlapping today/tomorrow from the SELECTED
+  /// calendars — null when calendar sync is disabled or permission is
+  /// not granted (the `calendar` section is then absent entirely).
+  final List<CoachCalendarEventInput>? calendarEvents;
+
+  /// Focus sessions (context expansion); the builder keeps the ones
+  /// inside the week window and reports count + total minutes.
+  final List<CoachFocusSessionInput> focusSessions;
 }
 
 /// The built context: a JSON-serializable map guaranteed ≤
@@ -204,16 +383,28 @@ String _clip(String value, [int max = _maxNameChars]) =>
 /// - `nutrition_7d` — the last 7 days ending [today]: marked days carry
 ///   kcal/protein/carbs/fat + water; unmarked days say `"not_marked"`.
 ///   Includes marked-day averages and the §2.5 low-intake flag.
-/// - `habits_week` — per-habit done-day count + 7 booleans for the week
-///   containing [today].
-/// - `wallet` — present ONLY when [CoachContextInput.wallet] is set.
+/// - `habits_week` — per-habit detail (name, description, category,
+///   schedule, streaks), done-day count + 7 booleans for the week
+///   containing [today], and day notes from the last 7 days. Present
+///   only when `sections.habits` is on.
+/// - `todos` — open items (title, notes, due, tags) plus titles of
+///   items completed in the last 7 days. Present only when
+///   `sections.todos` is on.
+/// - `calendar` — today's and tomorrow's events from the selected
+///   calendars (title, time, location). Present only when
+///   `sections.calendar` is on AND [CoachContextInput.calendarEvents]
+///   is non-null (sync enabled + permission granted).
+/// - `focus_week` — focus session count + total minutes for the week
+///   containing [today]. Present only when `sections.focus` is on.
+/// - `wallet` — present ONLY when [CoachContextInput.wallet] is set AND
+///   `sections.spending` is on.
 /// - `flags` — `low_intake` (≥3 marked days under 75% of that day's
 ///   target) and `weight_falling` for the prompt's neutral check-in rule.
 ///
 /// Missing data is reported as missing/absent — never invented. The
 /// result is trimmed until its JSON encoding fits [coachContextMaxBytes]
-/// (drops per-day detail first, then habit day arrays, then category
-/// detail).
+/// — today/this-week data survives longest; habit notes are trimmed
+/// oldest-first before any title or summary is dropped.
 CoachContext buildCoachContext({
   required CoachContextInput input,
   required DateTime today,
@@ -338,6 +529,8 @@ CoachContext buildCoachContext({
     'low_intake_flag': lowIntake,
   };
 
+  final windowSet = windowKeys.toSet();
+
   // ---- habits: week containing today -------------------------------------
   // Monday(1)…Sunday(7) start, matching Habit.weekStart.
   final weekStartOffset = (base.weekday - input.habitWeekStart + 7) % 7;
@@ -346,34 +539,162 @@ CoachContext buildCoachContext({
     base.month,
     base.day - weekStartOffset,
   );
-  final habitEntries = <Map<String, Object?>>[];
-  for (final habit in input.habits.take(_maxHabits)) {
-    final doneDays = <bool>[];
-    var done = 0;
-    for (var i = 0; i < 7; i++) {
-      final day = DateTime(
-        weekStart.year,
-        weekStart.month,
-        weekStart.day + i,
-      );
-      final isDone = habit.isDoneOn(day);
-      doneDays.add(isDone);
-      if (isDone) done++;
+  final weekEnd = DateTime(
+    weekStart.year,
+    weekStart.month,
+    weekStart.day + 7,
+  );
+
+  Map<String, Object?>? habitsWeek;
+  if (input.sections.habits) {
+    final habitEntries = <Map<String, Object?>>[];
+    for (final habit in input.habits.take(_maxHabits)) {
+      final doneDays = <bool>[];
+      var done = 0;
+      for (var i = 0; i < 7; i++) {
+        final day = DateTime(
+          weekStart.year,
+          weekStart.month,
+          weekStart.day + i,
+        );
+        final isDone = habit.isDoneOn(day);
+        doneDays.add(isDone);
+        if (isDone) done++;
+      }
+      // Day notes inside the same 7-day window, newest first — the cap
+      // trims the oldest notes before anything else gives way.
+      final noted = [
+        for (var i = 0; i < habit.notes.length; i++)
+          if (windowSet.contains(habit.notes[i].date)) i,
+      ]..sort((a, b) {
+          final byDate = habit.notes[b].date.compareTo(habit.notes[a].date);
+          return byDate != 0 ? byDate : a.compareTo(b);
+        });
+      habitEntries.add({
+        'name': _clip(habit.name),
+        'done_days': done,
+        'days': doneDays,
+        if (habit.description.trim().isNotEmpty)
+          'description': _clip(habit.description.trim(), _maxDescriptionChars),
+        if (habit.category.isNotEmpty) 'category': _clip(habit.category),
+        if (habit.schedule.isNotEmpty)
+          'schedule': _clip(habit.schedule, 32),
+        'current_streak': habit.currentStreak,
+        'best_streak': habit.bestStreak,
+        if (noted.isNotEmpty)
+          'notes': [
+            for (final i in noted.take(_maxHabitNotes))
+              {'date': habit.notes[i].date, 'text': _clip(habit.notes[i].text, _maxNoteChars)},
+          ],
+      });
     }
-    habitEntries.add({
-      'name': _clip(habit.name),
-      'done_days': done,
-      'days': doneDays,
-    });
+    habitsWeek = <String, Object?>{
+      'basis': 'recorded',
+      'week_start': fuelDayKey(weekStart),
+      'week_end': fuelDayKey(
+        DateTime(weekStart.year, weekStart.month, weekStart.day + 6),
+      ),
+      'habits': habitEntries,
+    };
   }
-  final habitsWeek = <String, Object?>{
-    'basis': 'recorded',
-    'week_start': fuelDayKey(weekStart),
-    'week_end': fuelDayKey(
-      DateTime(weekStart.year, weekStart.month, weekStart.day + 6),
-    ),
-    'habits': habitEntries,
-  };
+
+  // ---- todos (context expansion) ------------------------------------------
+  // Open items carry title/notes/due/tags; completions inside the same
+  // 7-day window report titles only.
+  Map<String, Object?>? todosSection;
+  if (input.sections.todos) {
+    final open = <Map<String, Object?>>[];
+    final doneTitles = <String>[];
+    for (final todo in input.todos) {
+      if (todo.done) {
+        final at = todo.doneAt;
+        if (at != null &&
+            windowSet.contains(fuelDayKey(at)) &&
+            doneTitles.length < _maxDoneTodos) {
+          doneTitles.add(_clip(todo.title, _maxTodoTitleChars));
+        }
+        continue;
+      }
+      if (open.length >= _maxOpenTodos) continue;
+      open.add({
+        'title': _clip(todo.title, _maxTodoTitleChars),
+        if (todo.notes.trim().isNotEmpty)
+          'notes': _clip(todo.notes.trim(), _maxTodoBodyChars),
+        if (todo.dueDate != null && todo.dueDate!.isNotEmpty)
+          'due': todo.dueDate,
+        if (todo.tags.isNotEmpty)
+          'tags': [
+            for (final tag in todo.tags.take(_maxTodoTags)) _clip(tag, 24),
+          ],
+      });
+    }
+    todosSection = <String, Object?>{
+      'basis': 'recorded',
+      'open': open,
+      'completed_last_7d': doneTitles,
+    };
+  }
+
+  // ---- calendar: today + tomorrow (context expansion) ----------------------
+  // Timed events bucket by day overlap; all-day events match their
+  // floating start date. Sorted by start so the cap keeps the earliest.
+  Map<String, Object?>? calendarSection;
+  if (input.sections.calendar && input.calendarEvents != null) {
+    List<Map<String, Object?>> dayEvents(DateTime day) {
+      final dayStart = DateTime(day.year, day.month, day.day);
+      final dayEnd = dayStart.add(const Duration(days: 1));
+      final dayKey = fuelDayKey(day);
+      final matching = [
+        for (final e in input.calendarEvents!)
+          if (e.allDay
+              ? fuelDayKey(e.start) == dayKey
+              : e.start.isBefore(dayEnd) && e.end.isAfter(dayStart))
+            e,
+      ]..sort((a, b) => a.start.compareTo(b.start));
+      return [
+        for (final e in matching.take(_maxDayEvents))
+          {
+            'title': _clip(e.title, _maxTodoTitleChars),
+            if (e.allDay)
+              'all_day': true
+            else ...{
+              'start': _hhmm(e.start),
+              'end': _hhmm(e.end),
+            },
+            if (e.location.trim().isNotEmpty)
+              'location': _clip(e.location.trim()),
+          },
+      ];
+    }
+
+    calendarSection = <String, Object?>{
+      'basis': 'recorded',
+      'today': dayEvents(base),
+      'tomorrow': dayEvents(
+        DateTime(base.year, base.month, base.day + 1),
+      ),
+    };
+  }
+
+  // ---- focus: sessions inside the habits week (context expansion) ---------
+  Map<String, Object?>? focusWeek;
+  if (input.sections.focus) {
+    var sessions = 0;
+    var seconds = 0;
+    for (final s in input.focusSessions) {
+      final started = s.startedAt;
+      final day = DateTime(started.year, started.month, started.day);
+      if (day.isBefore(weekStart) || !day.isBefore(weekEnd)) continue;
+      sessions++;
+      seconds += s.seconds;
+    }
+    focusWeek = <String, Object?>{
+      'basis': 'recorded',
+      'week_start': fuelDayKey(weekStart),
+      'sessions': sessions,
+      'minutes': (seconds / 60).round(),
+    };
+  }
 
   // ---- wallet (only when the user shares it) ------------------------------
   Map<String, Object?>? wallet;
@@ -399,51 +720,41 @@ CoachContext buildCoachContext({
         if (targets != null) 'targets': targets,
         'weight': weight,
         'nutrition_7d': nutrition,
-        'habits_week': habitsWeek,
-        if (wallet != null) 'wallet': wallet,
+        if (habitsWeek != null) 'habits_week': habitsWeek,
+        if (todosSection != null) 'todos': todosSection,
+        if (calendarSection != null) 'calendar': calendarSection,
+        if (focusWeek != null) 'focus_week': focusWeek,
+        if (wallet != null && input.sections.spending) 'wallet': wallet,
         'flags': {
           'low_intake': lowIntake,
           'weight_falling': trend.direction == WeightTrendDirection.falling,
         },
       };
 
-  // ---- size cap: trim detail before dropping sections ---------------------
+  // ---- size cap: priority trimming ----------------------------------------
+  // Today/this-week data survives longest. Order: habit notes (oldest
+  // first — the explicit spec rule), todo bodies + done titles, calendar
+  // locations, nutrition per-day detail, habit day arrays, wallet
+  // categories, tomorrow's events, then whole optional sections, and
+  // finally the minimal core.
   var map = full();
-  if (_bytes(map) > coachContextMaxBytes) {
-    // Level 1: drop per-day nutrition detail, keep the summary.
-    final nut =
-        (map['nutrition_7d'] as Map).cast<String, Object?>();
-    nut.remove('days');
-    map = {...map, 'nutrition_7d': nut};
+  final trims = <Map<String, Object?> Function(Map<String, Object?>)>[
+    (m) => _habitNotesKept(m, 3),
+    (m) => _habitNotesKept(m, 0),
+    (m) => _todosDetail(m, bodies: false, doneTitles: false),
+    (m) => _calendarDetail(m, locations: false),
+    (m) => _nutritionDaysDropped(m),
+    (m) => _habitDaysDropped(m),
+    (m) => _walletCategoriesDropped(m),
+    (m) => _calendarTomorrowDropped(m),
+    (m) => _optionalSectionsDropped(m),
+  ];
+  for (final trim in trims) {
+    if (_bytes(map) <= coachContextMaxBytes) break;
+    map = trim(map);
   }
   if (_bytes(map) > coachContextMaxBytes) {
-    // Level 2: habits keep counts only (no per-day booleans).
-    final hab =
-        (map['habits_week'] as Map).cast<String, Object?>();
-    hab['habits'] = [
-      for (final h in habitEntries)
-        {'name': h['name'], 'done_days': h['done_days']},
-    ];
-    map = {...map, 'habits_week': hab};
-  }
-  if (_bytes(map) > coachContextMaxBytes) {
-    // Level 3: wallet keeps spent/budget only.
-    if (wallet != null) {
-      map = {
-        ...map,
-        'wallet': {
-          'basis': 'recorded',
-          'month': w!.month,
-          'budget': w.budget,
-          'spent': w.spent,
-          'left': w.budget > 0 ? w.budget - w.spent : null,
-        },
-      };
-    }
-  }
-  if (_bytes(map) > coachContextMaxBytes) {
-    // Level 4: drop optional sections entirely — context_version +
-    // generated_for + weight + flags always survive.
+    // Last resort: version + date + weight + flags always survive.
     map = {
       'context_version': coachContextVersion,
       'generated_for_local_date': todayKey,
@@ -454,6 +765,154 @@ CoachContext buildCoachContext({
   }
 
   return CoachContext._(map);
+}
+
+String _hhmm(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+Map<String, Object?> _section(
+  Map<String, Object?> map,
+  String key,
+  Map<String, Object?> value,
+) =>
+    {...map, key: value};
+
+/// Keeps only the newest [keep] notes per habit (notes are stored
+/// newest-first); `keep <= 0` removes the `notes` key entirely.
+Map<String, Object?> _habitNotesKept(
+  Map<String, Object?> map,
+  int keep,
+) {
+  final habits = map['habits_week'];
+  if (habits is! Map) return map;
+  final habitsMap = habits.cast<String, Object?>();
+  final list = (habitsMap['habits'] as List?) ?? const [];
+  final out = <Object?>[];
+  for (final entry in list) {
+    if (entry is! Map) {
+      out.add(entry);
+      continue;
+    }
+    final habit = entry.cast<String, Object?>();
+    final notes = habit['notes'];
+    if (notes is List) {
+      if (keep <= 0) {
+        habit.remove('notes');
+      } else if (notes.length > keep) {
+        habit['notes'] = notes.take(keep).toList();
+      }
+    }
+    out.add(habit);
+  }
+  return _section(map, 'habits_week', {
+    ...habitsMap,
+    'habits': out,
+  });
+}
+
+/// Drops todo `notes` bodies and/or the `completed_last_7d` titles —
+/// open titles, due dates and tags survive.
+Map<String, Object?> _todosDetail(
+  Map<String, Object?> map, {
+  required bool bodies,
+  required bool doneTitles,
+}) {
+  final todos = map['todos'];
+  if (todos is! Map) return map;
+  final todosMap = todos.cast<String, Object?>();
+  final open = (todosMap['open'] as List?) ?? const [];
+  final next = <String, Object?>{
+    ...todosMap,
+    'open': [
+      for (final item in open)
+        if (item is Map && !bodies)
+          (item.cast<String, Object?>()..remove('notes'))
+        else
+          item,
+    ],
+  };
+  if (!doneTitles) next.remove('completed_last_7d');
+  return _section(map, 'todos', next);
+}
+
+/// Drops `location` from every calendar event (today + tomorrow).
+Map<String, Object?> _calendarDetail(
+  Map<String, Object?> map, {
+  required bool locations,
+}) {
+  if (locations) return map;
+  final calendar = map['calendar'];
+  if (calendar is! Map) return map;
+  final calendarMap = calendar.cast<String, Object?>();
+  // Rebuild each day list without locations.
+  return _section(map, 'calendar', {
+    ...calendarMap,
+    if (calendarMap['today'] != null) 'today': [
+      for (final e in calendarMap['today'] as List)
+        if (e is Map) (e.cast<String, Object?>()..remove('location')) else e,
+    ],
+    if (calendarMap['tomorrow'] != null) 'tomorrow': [
+      for (final e in calendarMap['tomorrow'] as List)
+        if (e is Map) (e.cast<String, Object?>()..remove('location')) else e,
+    ],
+  });
+}
+
+/// Drops the per-day nutrition detail, keeping the summary.
+Map<String, Object?> _nutritionDaysDropped(Map<String, Object?> map) {
+  final nut = map['nutrition_7d'];
+  if (nut is! Map) return map;
+  final nutMap = nut.cast<String, Object?>()..remove('days');
+  return _section(map, 'nutrition_7d', nutMap);
+}
+
+/// Drops the per-day habit booleans; names, counts, streaks and
+/// descriptions survive (this-week data is the priority).
+Map<String, Object?> _habitDaysDropped(Map<String, Object?> map) {
+  final habits = map['habits_week'];
+  if (habits is! Map) return map;
+  final habitsMap = habits.cast<String, Object?>();
+  final list = (habitsMap['habits'] as List?) ?? const [];
+  return _section(map, 'habits_week', {
+    ...habitsMap,
+    'habits': [
+      for (final entry in list)
+        if (entry is Map) (entry.cast<String, Object?>()..remove('days')) else entry,
+    ],
+  });
+}
+
+/// Wallet keeps spent/budget only.
+Map<String, Object?> _walletCategoriesDropped(Map<String, Object?> map) {
+  final wallet = map['wallet'];
+  if (wallet is! Map) return map;
+  final w = wallet.cast<String, Object?>();
+  return _section(map, 'wallet', {
+    'basis': w['basis'],
+    'month': w['month'],
+    'budget': w['budget'],
+    'spent': w['spent'],
+    'left': w['left'],
+  });
+}
+
+/// Calendar keeps today only — tomorrow is the first day-detail to go.
+Map<String, Object?> _calendarTomorrowDropped(Map<String, Object?> map) {
+  final calendar = map['calendar'];
+  if (calendar is! Map) return map;
+  final calendarMap = calendar.cast<String, Object?>()..remove('tomorrow');
+  return _section(map, 'calendar', calendarMap);
+}
+
+/// Drops the remaining optional sections entirely — profile, targets,
+/// weight, nutrition summary, habits_week and flags survive.
+Map<String, Object?> _optionalSectionsDropped(Map<String, Object?> map) {
+  final next = {...map}
+    ..remove('todos')
+    ..remove('calendar')
+    ..remove('focus_week')
+    ..remove('wallet');
+  return next;
 }
 
 int _bytes(Map<String, Object?> map) => utf8.encode(jsonEncode(map)).length;

@@ -80,8 +80,16 @@ class CalendarController extends ChangeNotifier {
   String? get uniCalendarId => _uniCalendarId;
   List<ClassSchedule> get classes => _classes;
   List<Event> get events => _events;
+  DateTime? get eventsStart => _eventsStart;
+  DateTime? get eventsEnd => _eventsEnd;
   bool get eventsLoading => _eventsLoading;
   String? get eventsError => _eventsError;
+
+  /// plus: sync on AND the OS tier granted — consumers outside the
+  /// calendar pages (the coach snapshot) use this single check instead
+  /// of re-deriving it from [enabled]/[permission].
+  bool get canReadEvents =>
+      _enabled && _permission == CalendarPermissionStatus.granted;
 
   /// The chosen timetable calendar, when it is among [calendars].
   Calendar? get uniCalendar {

@@ -234,6 +234,10 @@ Future<void> pumpScreen(
             nutrition: context.read<NutritionController>(),
             wallet: context.read<WalletController>(),
             habits: context.read<HabitsController>(),
+            // plus: context expansion
+            todos: context.read<TodosController>(),
+            notes: context.read<NotesController>(),
+            focus: context.read<FocusController>(),
           ),
         ),
       ],

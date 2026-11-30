@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
+import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
 import 'package:streak/services/plus/secure_key_store.dart';
 
@@ -316,6 +317,42 @@ void main() {
       expect(first, isNotNull);
       await controller.markDisclosureAccepted();
       expect(controller.coachSettings.disclosureAcceptedAt, first);
+    });
+
+    test('section toggles default ON except spending; persist + reload',
+        () async {
+      final controller = CoachProvidersController(keyStore: _MemoryKeyStore());
+      var s = controller.coachSettings;
+      expect(s.shareHabitsWithCoach, isTrue);
+      expect(s.shareTodosWithCoach, isTrue);
+      expect(s.shareCalendarWithCoach, isTrue);
+      expect(s.shareFocusWithCoach, isTrue);
+      expect(s.shareSpendingWithCoach, isFalse);
+
+      await controller.setShareTodos(false);
+      await controller.setShareCalendar(false);
+      await controller.setShareFocus(false);
+      await controller.setShareHabits(false);
+      await controller.setShareSpending(true);
+      controller.reload();
+      s = controller.coachSettings;
+      expect(s.shareTodosWithCoach, isFalse);
+      expect(s.shareCalendarWithCoach, isFalse);
+      expect(s.shareFocusWithCoach, isFalse);
+      expect(s.shareHabitsWithCoach, isFalse);
+      expect(s.shareSpendingWithCoach, isTrue);
+      expect(
+        LocalStore.readCoachSettings()!.shareTodosWithCoach,
+        isFalse,
+      );
+
+      // Stored maps missing the new keys (pre-expansion installs)
+      // default every section ON.
+      final legacy = CoachSettings.fromMap(const {'coachName': 'Old'});
+      expect(legacy.shareTodosWithCoach, isTrue);
+      expect(legacy.shareHabitsWithCoach, isTrue);
+      expect(legacy.shareCalendarWithCoach, isTrue);
+      expect(legacy.shareFocusWithCoach, isTrue);
     });
   });
 

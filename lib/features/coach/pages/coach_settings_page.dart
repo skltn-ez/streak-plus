@@ -98,6 +98,12 @@ class _CoachSettingsView extends StatelessWidget {
   List<Widget> _sections(BuildContext context) => [
         const _CoachProfileCard(),
         const SizedBox(height: 18),
+        // plus: context expansion — per-section "What the coach can see"
+        // toggles (habits/notes, todos, calendar, focus, spending).
+        SectionLabel(context.l10n.plus_coach_context_sections),
+        const SizedBox(height: 8),
+        const _ContextSectionsCard(),
+        const SizedBox(height: 18),
         SectionLabel(context.l10n.plus_coach_providers),
         const SizedBox(height: 8),
         const _ProvidersSection(),
@@ -155,18 +161,9 @@ class _CoachProfileCardState extends State<_CoachProfileCard> {
     );
   }
 
-  Widget _switch({required bool value, required ValueChanged<bool> onChanged}) {
-    if (context.watch<SettingsController>().isExpressStyle) {
-      return ExpressSwitch(value: value, onChanged: onChanged);
-    }
-    return Switch(value: value, onChanged: onChanged);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final share =
-        context.watch<CoachProvidersController>().coachSettings.shareSpendingWithCoach;
 
     return FuelCard(
       child: Column(
@@ -194,32 +191,99 @@ class _CoachProfileCardState extends State<_CoachProfileCard> {
               style: sheetBodyStyle(context, color: context.tokens.danger),
             ),
           ],
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.plus_coach_share_spending, style: sheetOptionStyle(context)),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.plus_coach_share_spending_sub,
-                      style: sheetBodyStyle(
-                        context,
-                        size: 12.5,
-                        color: context.tokens.muted,
-                      ),
-                    ),
-                  ],
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// "What the coach can see" — per-section context sharing toggles
+// ---------------------------------------------------------------------------
+
+class _ContextSectionsCard extends StatelessWidget {
+  const _ContextSectionsCard();
+
+  Widget _row(
+    BuildContext context, {
+    required String label,
+    required String sub,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: sheetOptionStyle(context)),
+                const SizedBox(height: 2),
+                Text(
+                  sub,
+                  style: sheetBodyStyle(
+                    context,
+                    size: 12.5,
+                    color: context.tokens.muted,
+                  ),
                 ),
-              ),
-              _switch(
-                value: share,
-                onChanged: (v) =>
-                    unawaited(_controller.setShareSpending(v)),
-              ),
-            ],
+              ],
+            ),
+          ),
+          if (context.watch<SettingsController>().isExpressStyle)
+            ExpressSwitch(value: value, onChanged: onChanged)
+          else
+            Switch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final settings = context.watch<CoachProvidersController>().coachSettings;
+    final controller = context.read<CoachProvidersController>();
+
+    return FuelCard(
+      child: Column(
+        children: [
+          _row(
+            context,
+            label: l10n.plus_coach_share_habits,
+            sub: l10n.plus_coach_share_habits_sub,
+            value: settings.shareHabitsWithCoach,
+            onChanged: (v) => unawaited(controller.setShareHabits(v)),
+          ),
+          _row(
+            context,
+            label: l10n.plus_coach_share_todos,
+            sub: l10n.plus_coach_share_todos_sub,
+            value: settings.shareTodosWithCoach,
+            onChanged: (v) => unawaited(controller.setShareTodos(v)),
+          ),
+          _row(
+            context,
+            label: l10n.plus_coach_share_calendar,
+            sub: l10n.plus_coach_share_calendar_sub,
+            value: settings.shareCalendarWithCoach,
+            onChanged: (v) => unawaited(controller.setShareCalendar(v)),
+          ),
+          _row(
+            context,
+            label: l10n.plus_coach_share_focus,
+            sub: l10n.plus_coach_share_focus_sub,
+            value: settings.shareFocusWithCoach,
+            onChanged: (v) => unawaited(controller.setShareFocus(v)),
+          ),
+          _row(
+            context,
+            label: l10n.plus_coach_share_spending,
+            sub: l10n.plus_coach_share_spending_sub,
+            value: settings.shareSpendingWithCoach,
+            onChanged: (v) => unawaited(controller.setShareSpending(v)),
           ),
         ],
       ),

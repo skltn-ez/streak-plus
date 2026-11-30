@@ -45,7 +45,7 @@ class CoachProvidersController extends ChangeNotifier {
 
   // ---- coach settings ------------------------------------------------------
 
-  /// Persists name/personality/share-spending in one write. Empty names
+  /// Persists name/personality/share toggles in one write. Empty names
   /// fall back to 'Coach'; personalities over
   /// [maxCoachPersonalityLength] are rejected with [ArgumentError] —
   /// callers validate first via the l10n error keys.
@@ -53,6 +53,10 @@ class CoachProvidersController extends ChangeNotifier {
     String? coachName,
     String? personality,
     bool? shareSpendingWithCoach,
+    bool? shareHabitsWithCoach,
+    bool? shareTodosWithCoach,
+    bool? shareCalendarWithCoach,
+    bool? shareFocusWithCoach,
   }) async {
     final name = (coachName ?? _settings.coachName).trim();
     final persona = personality ?? _settings.personality;
@@ -68,6 +72,14 @@ class CoachProvidersController extends ChangeNotifier {
       personality: persona,
       shareSpendingWithCoach:
           shareSpendingWithCoach ?? _settings.shareSpendingWithCoach,
+      shareHabitsWithCoach:
+          shareHabitsWithCoach ?? _settings.shareHabitsWithCoach,
+      shareTodosWithCoach:
+          shareTodosWithCoach ?? _settings.shareTodosWithCoach,
+      shareCalendarWithCoach:
+          shareCalendarWithCoach ?? _settings.shareCalendarWithCoach,
+      shareFocusWithCoach:
+          shareFocusWithCoach ?? _settings.shareFocusWithCoach,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
     notifyListeners();
@@ -79,6 +91,19 @@ class CoachProvidersController extends ChangeNotifier {
 
   Future<void> setShareSpending(bool share) =>
       saveCoachSettings(shareSpendingWithCoach: share);
+
+  // plus: context expansion — "What the coach can see" toggles.
+  Future<void> setShareHabits(bool share) =>
+      saveCoachSettings(shareHabitsWithCoach: share);
+
+  Future<void> setShareTodos(bool share) =>
+      saveCoachSettings(shareTodosWithCoach: share);
+
+  Future<void> setShareCalendar(bool share) =>
+      saveCoachSettings(shareCalendarWithCoach: share);
+
+  Future<void> setShareFocus(bool share) =>
+      saveCoachSettings(shareFocusWithCoach: share);
 
   /// Records the first-use AI disclosure acceptance (once — later calls
   /// keep the original timestamp).

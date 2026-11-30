@@ -54,7 +54,7 @@ void main() {
         today: todayDate,
       );
       final map = ctx.toMap();
-      expect(map['context_version'], 1);
+      expect(map['context_version'], 2);
       expect(map['generated_for_local_date'], today);
       expect(map.containsKey('profile'), isFalse);
       expect(map.containsKey('targets'), isFalse);
@@ -331,8 +331,360 @@ void main() {
     });
   });
 
+  group('buildCoachContext — habits detail & notes', () {
+    test('emits description, category, schedule, streaks and windowed notes',
+        () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          habits: [
+            CoachHabitInput(
+              name: 'Morning run',
+              isDoneOn: (d) => d.weekday <= 5,
+              description: 'Easy 5k before work',
+              category: 'fitness',
+              schedule: 'Mon, Wed, Fri',
+              currentStreak: 4,
+              bestStreak: 12,
+              notes: const [
+                CoachHabitNoteInput(date: '2025-03-15', text: 'Felt strong'),
+                // 03-09 is today−6 → inside the 7-day window.
+                CoachHabitNoteInput(date: '2025-03-09', text: 'Slow start'),
+                CoachHabitNoteInput(date: '2025-03-08', text: 'Too old'),
+                CoachHabitNoteInput(date: '2025-03-20', text: 'Future'),
+              ],
+            ),
+          ],
+        ),
+        today: todayDate,
+      );
+      final h = ((ctx.toMap()['habits_week'] as Map)['habits'] as List)
+          .single as Map;
+      expect(h['description'], 'Easy 5k before work');
+      expect(h['category'], 'fitness');
+      expect(h['schedule'], 'Mon, Wed, Fri');
+      expect(h['current_streak'], 4);
+      expect(h['best_streak'], 12);
+      expect(h['done_days'], greaterThan(0));
+
+      final notes = h['notes'] as List;
+      expect(notes, hasLength(2));
+      // newest first
+      expect((notes.first as Map)['date'], '2025-03-15');
+      expect((notes.first as Map)['text'], 'Felt strong');
+      expect((notes.last as Map)['date'], '2025-03-09');
+    });
+
+    test('notes capped at 5, clipped at 160 chars, empty details omitted',
+        () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          habits: [
+            CoachHabitInput(
+              name: 'Plain habit',
+              isDoneOn: (_) => false,
+              notes: [
+                for (var i = 0; i < 7; i++)
+                  CoachHabitNoteInput(
+                    date: _key(
+                      todayDate.subtract(Duration(days: i)),
+                    ),
+                    text: 'note-$i-${'x' * 200}',
+                  ),
+              ],
+            ),
+          ],
+        ),
+        today: todayDate,
+      );
+      final h = ((ctx.toMap()['habits_week'] as Map)['habits'] as List)
+          .single as Map;
+      // Only 5 notes can exist inside the 7-day window anyway; the
+      // emitted cap is the same 5 — assert the clip instead.
+      final notes = h['notes'] as List;
+      expect(notes.length, lessThanOrEqualTo(5));
+      expect(
+        (notes.first as Map)['text'].toString().length,
+        lessThanOrEqualTo(160),
+      );
+      // No description/category/schedule → keys absent, not empty.
+      expect(h.containsKey('description'), isFalse);
+      expect(h.containsKey('category'), isFalse);
+      expect(h.containsKey('schedule'), isFalse);
+    });
+  });
+
+  group('buildCoachContext — todos', () {
+    test('open items carry title/notes/due/tags; completions titles only',
+        () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          todos: [
+            const CoachTodoInput(
+              title: 'Buy milk',
+              notes: 'oat, 2L',
+              dueDate: '2025-03-16',
+              tags: ['grocery', 'home'],
+            ),
+            const CoachTodoInput(title: 'Done recently', done: true,
+                doneAt: null),
+            CoachTodoInput(
+              title: 'Done in window',
+              done: true,
+              doneAt: DateTime(2025, 3, 14),
+            ),
+            CoachTodoInput(
+              title: 'Done today',
+              done: true,
+              doneAt: todayDate,
+            ),
+            CoachTodoInput(
+              title: 'Done too long ago',
+              done: true,
+              doneAt: DateTime(2025, 3, 1), // today−14 → outside
+            ),
+            const CoachTodoInput(title: 'Done no timestamp', done: true),
+          ],
+        ),
+        today: todayDate,
+      );
+      final todos = ctx.toMap()['todos'] as Map;
+      expect(todos['basis'], 'recorded');
+
+      final open = todos['open'] as List;
+      expect(open, hasLength(1));
+      final item = open.single as Map;
+      expect(item['title'], 'Buy milk');
+      expect(item['notes'], 'oat, 2L');
+      expect(item['due'], '2025-03-16');
+      expect(item['tags'], ['grocery', 'home']);
+
+      // Titles only, input order, windowed — no notes/due on completions.
+      expect(todos['completed_last_7d'], ['Done in window', 'Done today']);
+    });
+
+    test('open capped at 25, done titles at 10, tags at 4', () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          todos: [
+            const CoachTodoInput(
+              title: 'taggy',
+              tags: ['a', 'b', 'c', 'd', 'e'],
+            ),
+            for (var i = 0; i < 30; i++)
+              CoachTodoInput(title: 'open-$i'),
+            for (var i = 0; i < 15; i++)
+              CoachTodoInput(
+                title: 'done-$i',
+                done: true,
+                doneAt: todayDate,
+              ),
+          ],
+        ),
+        today: todayDate,
+      );
+      final todos = ctx.toMap()['todos'] as Map;
+      expect((todos['open'] as List).length, 25);
+      expect((todos['completed_last_7d'] as List).length, 10);
+      final taggy = (todos['open'] as List)
+          .map((e) => e as Map)
+          .firstWhere((e) => e['title'] == 'taggy');
+      expect(taggy['tags'], hasLength(4));
+    });
+  });
+
+  group('buildCoachContext — calendar', () {
+    test('buckets today/tomorrow, timed vs all-day, overnight, location',
+        () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          calendarEvents: [
+            CoachCalendarEventInput(
+              title: 'Standup',
+              start: DateTime(2025, 3, 15, 9),
+              end: DateTime(2025, 3, 15, 10),
+              location: 'Room 4',
+            ),
+            // Overnight: overlaps both today and tomorrow.
+            CoachCalendarEventInput(
+              title: 'Late shift',
+              start: DateTime(2025, 3, 15, 23, 30),
+              end: DateTime(2025, 3, 16, 0, 30),
+            ),
+            CoachCalendarEventInput(
+              title: 'Holiday',
+              start: DateTime(2025, 3, 15),
+              end: DateTime(2025, 3, 16),
+              allDay: true,
+            ),
+            CoachCalendarEventInput(
+              title: 'Offsite',
+              start: DateTime(2025, 3, 16),
+              end: DateTime(2025, 3, 17),
+              allDay: true,
+            ),
+            CoachCalendarEventInput(
+              title: 'Dentist',
+              start: DateTime(2025, 3, 16, 14),
+              end: DateTime(2025, 3, 16, 15),
+            ),
+            CoachCalendarEventInput(
+              title: 'Much later',
+              start: DateTime(2025, 3, 17, 10),
+              end: DateTime(2025, 3, 17, 11),
+            ),
+          ],
+        ),
+        today: todayDate,
+      );
+      final cal = ctx.toMap()['calendar'] as Map;
+      List<String> titles(String day) => [
+            for (final e in cal[day] as List) (e as Map)['title'] as String,
+          ];
+
+      expect(titles('today'), containsAll(['Standup', 'Late shift', 'Holiday']));
+      expect(titles('today'), isNot(contains('Dentist')));
+      expect(titles('today'), isNot(contains('Much later')));
+      expect(titles('tomorrow'),
+          containsAll(['Late shift', 'Offsite', 'Dentist']));
+      expect(titles('tomorrow'), isNot(contains('Much later')));
+
+      final standup = (cal['today'] as List)
+          .map((e) => e as Map)
+          .firstWhere((e) => e['title'] == 'Standup');
+      expect(standup['start'], '09:00');
+      expect(standup['end'], '10:00');
+      expect(standup['location'], 'Room 4');
+      expect(standup.containsKey('all_day'), isFalse);
+
+      final holiday = (cal['today'] as List)
+          .map((e) => e as Map)
+          .firstWhere((e) => e['title'] == 'Holiday');
+      expect(holiday['all_day'], isTrue);
+      expect(holiday.containsKey('start'), isFalse);
+      expect(holiday.containsKey('location'), isFalse);
+    });
+
+    test('absent when calendarEvents is null (sync off / no permission)', () {
+      final ctx = buildCoachContext(
+        input: const CoachContextInput(),
+        today: todayDate,
+      );
+      expect(ctx.toMap().containsKey('calendar'), isFalse);
+    });
+  });
+
+  group('buildCoachContext — focus', () {
+    test('counts sessions and minutes inside the habits week only', () {
+      // today Sat 2025-03-15, Monday week start → week 03-10…03-16.
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          focusSessions: [
+            CoachFocusSessionInput(
+              startedAt: DateTime(2025, 3, 12, 9),
+              seconds: 1800,
+            ),
+            CoachFocusSessionInput(
+              startedAt: DateTime(2025, 3, 15, 20),
+              seconds: 600,
+            ),
+            // Previous week (Sun 03-09) and future — excluded.
+            CoachFocusSessionInput(
+              startedAt: DateTime(2025, 3, 9, 9),
+              seconds: 9999,
+            ),
+            CoachFocusSessionInput(
+              startedAt: DateTime(2025, 3, 20, 9),
+              seconds: 500,
+            ),
+          ],
+        ),
+        today: todayDate,
+      );
+      final focus = ctx.toMap()['focus_week'] as Map;
+      expect(focus['week_start'], '2025-03-10');
+      expect(focus['sessions'], 2);
+      expect(focus['minutes'], 40);
+    });
+  });
+
+  group('buildCoachContext — section toggles', () {
+    CoachContextInput populated() => CoachContextInput(
+          habits: [CoachHabitInput(name: 'H', isDoneOn: (_) => true)],
+          todos: const [CoachTodoInput(title: 'T')],
+          calendarEvents: [
+            CoachCalendarEventInput(
+              title: 'E',
+              start: todayDate,
+              end: todayDate.add(const Duration(hours: 1)),
+            ),
+          ],
+          focusSessions: [
+            CoachFocusSessionInput(startedAt: todayDate, seconds: 60),
+          ],
+          wallet: const CoachWalletInput(
+            month: '2025-03',
+            budget: 100,
+            spent: 50,
+          ),
+        );
+
+    test('every section present by default', () {
+      final map = buildCoachContext(
+        input: populated(),
+        today: todayDate,
+      ).toMap();
+      for (final key in [
+        'habits_week',
+        'todos',
+        'calendar',
+        'focus_week',
+        'wallet',
+      ]) {
+        expect(map.containsKey(key), isTrue, reason: key);
+      }
+    });
+
+    test('each flag drops only its own section', () {
+      CoachContextSections off(String which) => switch (which) {
+            'habits' => const CoachContextSections(habits: false),
+            'todos' => const CoachContextSections(todos: false),
+            'calendar' => const CoachContextSections(calendar: false),
+            'focus' => const CoachContextSections(focus: false),
+            'spending' => const CoachContextSections(spending: false),
+            _ => const CoachContextSections(),
+          };
+      const keys = {
+        'habits': 'habits_week',
+        'todos': 'todos',
+        'calendar': 'calendar',
+        'focus': 'focus_week',
+        'spending': 'wallet',
+      };
+      for (final entry in keys.entries) {
+        final map = buildCoachContext(
+          input: CoachContextInput(
+            habits: populated().habits,
+            todos: populated().todos,
+            calendarEvents: populated().calendarEvents,
+            focusSessions: populated().focusSessions,
+            wallet: populated().wallet,
+            sections: off(entry.key),
+          ),
+          today: todayDate,
+        ).toMap();
+        expect(map.containsKey(entry.value), isFalse, reason: entry.key);
+        for (final other in keys.entries) {
+          if (other.key != entry.key) {
+            expect(map.containsKey(other.value), isTrue,
+                reason: '${entry.key} must not drop ${other.key}');
+          }
+        }
+      }
+    });
+  });
+
   group('buildCoachContext — size cap', () {
-    test('worst-case input stays ≤ 8 KB', () {
+    test('worst-case input stays ≤ 16 KB', () {
       final ctx = buildCoachContext(
         input: CoachContextInput(
           profile: const PlusProfile(
@@ -368,6 +720,51 @@ void main() {
               CoachHabitInput(
                 name: 'A-very-long-habit-name-that-keeps-going-$i',
                 isDoneOn: (d) => d.weekday.isEven,
+                description: 'desc-${'d' * 100}-$i',
+                category: 'category-$i',
+                schedule: 'Mon, Wed, Fri',
+                currentStreak: 7,
+                bestStreak: 21,
+                notes: [
+                  for (var k = 0; k < 6; k++)
+                    CoachHabitNoteInput(
+                      date: _key(
+                        todayDate.subtract(Duration(days: k)),
+                      ),
+                      text: 'note-$k-${'n' * 150}',
+                    ),
+                ],
+              ),
+          ],
+          todos: [
+            for (var i = 0; i < 30; i++)
+              CoachTodoInput(
+                title: 'todo-title-$i-${'t' * 30}',
+                notes: 'body-${'b' * 140}-$i',
+                dueDate: '2025-03-20',
+                tags: const ['alpha', 'beta', 'gamma', 'delta', 'eps'],
+              ),
+            for (var i = 0; i < 15; i++)
+              CoachTodoInput(
+                title: 'done-$i',
+                done: true,
+                doneAt: todayDate,
+              ),
+          ],
+          calendarEvents: [
+            for (var i = 0; i < 20; i++)
+              CoachCalendarEventInput(
+                title: 'event-$i-${'e' * 40}',
+                start: DateTime(2025, 3, 15 + i ~/ 10, 8 + i % 10),
+                end: DateTime(2025, 3, 15 + i ~/ 10, 9 + i % 10),
+                location: 'place-${'p' * 30}-$i',
+              ),
+          ],
+          focusSessions: [
+            for (var i = 0; i < 20; i++)
+              CoachFocusSessionInput(
+                startedAt: DateTime(2025, 3, 10 + i % 6, 9),
+                seconds: 2700,
               ),
           ],
           wallet: CoachWalletInput(
@@ -388,6 +785,183 @@ void main() {
       expect(ctx.utf8Length, lessThanOrEqualTo(coachContextMaxBytes));
       // and it still parses as JSON
       expect(() => jsonDecode(ctx.toJson()), returnsNormally);
+    });
+  });
+
+  group('buildCoachContext — trimming order', () {
+    // A "fat" habit: maxed detail + 5 in-window notes of ~170 chars.
+    CoachHabitInput fatHabit(int i) => CoachHabitInput(
+          name: 'Habit-$i-${'h' * 20}',
+          isDoneOn: (d) => d.weekday.isEven,
+          description: 'desc-$i-${'d' * 90}',
+          category: 'cat$i',
+          schedule: 'every 2 days',
+          currentStreak: 3,
+          bestStreak: 9,
+          notes: [
+            for (var k = 0; k < 5; k++)
+              CoachHabitNoteInput(
+                date: _key(todayDate.subtract(Duration(days: k))),
+                text: 'note-$i-$k-${'t' * 140}',
+              ),
+          ],
+        );
+
+    CoachTodoInput fatTodo(int i) => CoachTodoInput(
+          title: 'todo-$i-${'u' * 30}',
+          notes: 'body-${'v' * 130}-$i',
+          dueDate: '2025-03-20',
+          tags: const ['aa', 'bb', 'cc', 'dd'],
+        );
+
+    List<Map> habitMaps(Map context) => [
+          for (final h in (context['habits_week'] as Map)['habits'] as List)
+            (h as Map).cast<String, Object?>(),
+        ];
+
+    test('moderate overflow keeps the newest 3 notes per habit; '
+        'todo bodies survive', () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          habits: [for (var i = 0; i < 10; i++) fatHabit(i)],
+          todos: [for (var i = 0; i < 10; i++) fatTodo(i)],
+          calendarEvents: [
+            for (var i = 0; i < 8; i++)
+              CoachCalendarEventInput(
+                title: 'ev-$i-${'e' * 30}',
+                start: DateTime(2025, 3, 15, 8 + i),
+                end: DateTime(2025, 3, 15, 9 + i),
+                location: 'loc-${'l' * 25}',
+              ),
+          ],
+          focusSessions: [
+            CoachFocusSessionInput(startedAt: todayDate, seconds: 3600),
+          ],
+          nutritionDays: [
+            for (var i = 9; i <= 15; i++)
+              day('2025-03-${i.toString().padLeft(2, '0')}'),
+          ],
+        ),
+        today: todayDate,
+      );
+      final map = ctx.toMap();
+      expect(ctx.utf8Length, lessThanOrEqualTo(coachContextMaxBytes));
+      // First trim rung: notes kept at 3 per habit, newest first.
+      for (final h in habitMaps(map)) {
+        final notes = h['notes'] as List?;
+        if (notes == null) continue;
+        expect(notes.length, lessThanOrEqualTo(3));
+        final dates = [for (final n in notes) (n as Map)['date']];
+        final sorted = [...dates]..sort((a, b) => (b as String).compareTo(a as String));
+        expect(dates, sorted); // newest first preserved
+      }
+      // Todo bodies are trimmed only after notes are gone — they must
+      // still be here.
+      final todos = map['todos'] as Map;
+      final open = todos['open'] as List;
+      expect(open, isNotEmpty);
+      expect((open.first as Map).containsKey('notes'), isTrue);
+      expect(() => jsonDecode(ctx.toJson()), returnsNormally);
+    });
+
+    test('deeper overflow drops ALL habit notes before todo titles', () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          habits: [for (var i = 0; i < 12; i++) fatHabit(i)],
+          todos: [for (var i = 0; i < 22; i++) fatTodo(i)],
+          calendarEvents: [
+            for (var i = 0; i < 16; i++)
+              CoachCalendarEventInput(
+                title: 'ev-$i-${'e' * 35}',
+                start: DateTime(2025, 3, 15, 7 + i % 12),
+                end: DateTime(2025, 3, 15, 8 + i % 12),
+                location: 'loc-${'l' * 30}-$i',
+              ),
+          ],
+          focusSessions: [
+            for (var i = 0; i < 10; i++)
+              CoachFocusSessionInput(
+                startedAt: DateTime(2025, 3, 11 + i % 5, 9),
+                seconds: 3600,
+              ),
+          ],
+          nutritionDays: [
+            for (var i = 9; i <= 15; i++)
+              day('2025-03-${i.toString().padLeft(2, '0')}'),
+          ],
+          wallet: const CoachWalletInput(
+            month: '2025-03',
+            budget: 50000,
+            spent: 30000,
+            categories: [
+              CoachWalletCategory(label: 'Food', total: 12000),
+              CoachWalletCategory(label: 'Transport', total: 5000),
+            ],
+          ),
+        ),
+        today: todayDate,
+      );
+      final map = ctx.toMap();
+      expect(ctx.utf8Length, lessThanOrEqualTo(coachContextMaxBytes));
+      // Notes are gone entirely…
+      for (final h in habitMaps(map)) {
+        expect(h.containsKey('notes'), isFalse);
+      }
+      // …while todo titles survive (titles are the last thing to go).
+      final todos = map['todos'] as Map;
+      final open = todos['open'] as List;
+      expect(open, isNotEmpty);
+      for (final item in open) {
+        expect((item as Map).containsKey('title'), isTrue);
+      }
+      expect(() => jsonDecode(ctx.toJson()), returnsNormally);
+    });
+
+    test('context never contains credential-like keys', () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          profile: const PlusProfile(
+            sex: 'male',
+            birthDate: '1990-01-01',
+            heightCm: 180,
+            activityKey: 'moderate',
+            weightUnit: 'kg',
+            updatedAt: 1,
+          ),
+          habits: [for (var i = 0; i < 12; i++) fatHabit(i)],
+          todos: [for (var i = 0; i < 25; i++) fatTodo(i)],
+          calendarEvents: [
+            for (var i = 0; i < 16; i++)
+              CoachCalendarEventInput(
+                title: 'ev-$i',
+                start: DateTime(2025, 3, 15, 8),
+                end: DateTime(2025, 3, 15, 9),
+              ),
+          ],
+        ),
+        today: todayDate,
+      );
+      final keys = <String>[];
+      void walk(Object? node) {
+        if (node is Map) {
+          node.forEach((k, v) {
+            keys.add('$k');
+            walk(v);
+          });
+        } else if (node is List) {
+          for (final v in node) {
+            walk(v);
+          }
+        }
+      }
+
+      walk(ctx.toMap());
+      final suspicious = RegExp(
+        r'api_?key|token|secret|password|credential|authorization',
+        caseSensitive: false,
+      );
+      expect(keys.where(suspicious.hasMatch), isEmpty);
+      expect(ctx.utf8Length, lessThanOrEqualTo(coachContextMaxBytes));
     });
   });
 }

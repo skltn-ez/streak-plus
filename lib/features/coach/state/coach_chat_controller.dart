@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
+import 'package:streak/features/calendar/state/calendar_controller.dart';
 import 'package:streak/features/coach/data/coach_context.dart';
 import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
@@ -12,11 +14,14 @@ import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/features/coach/data/coach_suggestion.dart';
 import 'package:streak/features/coach/prompts/system_prompt_v1.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
+import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
 import 'package:streak/features/fuel/state/fuel_controller.dart';
 import 'package:streak/features/fuel/state/nutrition_controller.dart';
 import 'package:streak/features/habits/data/habit.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
+import 'package:streak/features/habits/state/notes_controller.dart';
+import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/features/wallet/state/wallet_controller.dart';
 import 'package:streak/services/plus/coach_client.dart';
 
@@ -54,6 +59,13 @@ class CoachChatController extends ChangeNotifier {
     NutritionController? nutrition,
     WalletController? wallet,
     HabitsController? habits,
+    // plus: context expansion — todos, day notes, calendar events and
+    // focus sessions join the snapshot; every one is optional so tests
+    // and minimal embeddings keep working.
+    TodosController? todos,
+    NotesController? notes,
+    CalendarController? calendar,
+    FocusController? focus,
     Future<CoachClient?> Function(CoachProvider provider)? clientFor,
     DateTime Function()? today,
     CoachContextInput Function()? inputBuilder,
@@ -65,6 +77,10 @@ class CoachChatController extends ChangeNotifier {
         _nutrition = nutrition,
         _wallet = wallet,
         _habits = habits,
+        _todos = todos,
+        _notes = notes,
+        _calendar = calendar,
+        _focus = focus,
         _clientFor = clientFor,
         _today = today ?? AppClock.today,
         _inputBuilder = inputBuilder,
@@ -89,6 +105,10 @@ class CoachChatController extends ChangeNotifier {
   final NutritionController? _nutrition;
   final WalletController? _wallet;
   final HabitsController? _habits;
+  final TodosController? _todos;
+  final NotesController? _notes;
+  final CalendarController? _calendar;
+  final FocusController? _focus;
   final Future<CoachClient?> Function(CoachProvider provider)? _clientFor;
   final DateTime Function() _today;
   final CoachContextInput Function()? _inputBuilder;
@@ -852,9 +872,10 @@ class CoachChatController extends ChangeNotifier {
   static String _fingerprintOf(String contextJson) =>
       sha256.convert(utf8.encode(contextJson)).toString();
 
-  /// Snapshots the live controllers into a [CoachContextInput]. Spending
-  /// is included ONLY when the user opted in — otherwise the wallet
-  /// section stays absent entirely.
+  /// Snapshots the live controllers into a [CoachContextInput]. The
+  /// "What the coach can see" toggles map onto
+  /// [CoachContextSections]; spending additionally keeps its historical
+  /// opt-in — the wallet input stays null unless the user enabled it.
   CoachContextInput _snapshotInput() {
     final fuel = _fuel;
     final nutrition = _nutrition;
@@ -863,8 +884,55 @@ class CoachChatController extends ChangeNotifier {
     final today = _today();
     final base = DateTime(today.year, today.month, today.day);
     final todayKey = fuelDayKey(today);
-    final shareSpending =
-        _providers?.coachSettings.shareSpendingWithCoach ?? false;
+    final settings = _providers?.coachSettings;
+    final shareSpending = settings?.shareSpendingWithCoach ?? false;
+
+    // plus: context expansion — the 7-day window every detail section
+    // shares (habit notes, done todos, nutrition).
+    final windowStart = DateTime(base.year, base.month, base.day - 6);
+
+    // Day notes grouped per habit, inside the window only.
+    final notesByHabit = <String, List<CoachHabitNoteInput>>{};
+    for (final note in _notes?.all ?? const []) {
+      final day = parseDayKey(note.date);
+      final dayDate = DateTime(day.year, day.month, day.day);
+      if (dayDate.isBefore(windowStart) || dayDate.isAfter(base)) continue;
+      if (note.text.trim().isEmpty) continue;
+      (notesByHabit[note.habitId] ??= []).add(
+        CoachHabitNoteInput(
+          date: fuelDayKey(day),
+          text: note.text,
+        ),
+      );
+    }
+
+    // Calendar: probe + cover today/tomorrow, then snapshot whatever is
+    // loaded. Both calls are no-ops once verified/covered, and the
+    // section only appears while sync is enabled AND granted.
+    List<CoachCalendarEventInput>? calendarEvents;
+    final calendar = _calendar;
+    if (calendar != null && calendar.enabled) {
+      unawaited(calendar.ensureProbed());
+      final needStart = DateTime(base.year, base.month, base.day - 1);
+      final needEnd = DateTime(base.year, base.month, base.day + 2);
+      final covered = calendar.eventsStart != null &&
+          !calendar.eventsStart!.isAfter(needStart) &&
+          calendar.eventsEnd != null &&
+          !calendar.eventsEnd!.isBefore(needEnd);
+      if (!covered) unawaited(calendar.loadEvents(needStart, needEnd));
+      if (calendar.canReadEvents) {
+        calendarEvents = [
+          for (final e in calendar.events)
+            CoachCalendarEventInput(
+              title: e.title,
+              start: e.startDate,
+              end: e.endDate,
+              allDay: e.isAllDay,
+              location: e.location ?? '',
+            ),
+        ];
+      }
+    }
 
     return CoachContextInput(
       profile: fuel?.profile,
@@ -891,13 +959,59 @@ class CoachChatController extends ChangeNotifier {
           }(),
       ],
       habits: [
-        for (final habit in (habits?.habits ?? const <Habit>[]).take(12))
+        // plus: streak getters walk completion history — bound the
+        // snapshot to the builder's own cap so extras stay cheap.
+        for (final habit
+            in (habits?.habits ?? const <Habit>[]).take(12))
           CoachHabitInput(
             name: habit.name,
             isDoneOn: (date) => habit.isCompletedOn(date),
+            description: habit.description,
+            category: habit.category,
+            schedule: _habitScheduleLabel(habit),
+            currentStreak: habit.currentStreak,
+            bestStreak: habit.longestStreak,
+            notes: notesByHabit[habit.id] ?? const [],
           ),
       ],
       habitWeekStart: Habit.weekStart,
+      todos: [
+        for (final todo in _todos?.all ?? const [])
+          if (!todo.done ||
+              (todo.doneAt != null &&
+                  !DateTime(
+                    todo.doneAt!.year,
+                    todo.doneAt!.month,
+                    todo.doneAt!.day,
+                  ).isBefore(windowStart)))
+            CoachTodoInput(
+              title: todo.title,
+              notes: todo.body,
+              dueDate:
+                  todo.due == null ? null : fuelDayKey(todo.due!),
+              tags: todo.tags,
+              done: todo.done,
+              doneAt: todo.doneAt,
+            ),
+      ],
+      calendarEvents: calendarEvents,
+      focusSessions: [
+        for (final s in _focus?.sessions ?? const [])
+          if (!s.startedAt.isBefore(
+            DateTime(base.year, base.month, base.day - 62),
+          ))
+            CoachFocusSessionInput(
+              startedAt: s.startedAt,
+              seconds: s.seconds,
+            ),
+      ],
+      sections: CoachContextSections(
+        habits: settings?.shareHabitsWithCoach ?? true,
+        todos: settings?.shareTodosWithCoach ?? true,
+        calendar: settings?.shareCalendarWithCoach ?? true,
+        focus: settings?.shareFocusWithCoach ?? true,
+        spending: shareSpending,
+      ),
       wallet: shareSpending && wallet != null
           ? () {
               final month = WalletController.monthKeyOf(todayKey);
@@ -918,6 +1032,34 @@ class CoachChatController extends ChangeNotifier {
             }()
           : null,
     );
+  }
+
+  /// Compact English schedule label for the context ('daily',
+  /// 'Mon, Wed', 'every 3 days'…) — the model reads structure, not UI
+  /// strings, so a stable machine-ish label beats localized text.
+  static String _habitScheduleLabel(Habit habit) {
+    switch (habit.interval) {
+      case HabitInterval.daily:
+        return 'daily';
+      case HabitInterval.weekly:
+        return 'weekly ×${habit.targetFrequency}';
+      case HabitInterval.monthly:
+        return 'monthly ×${habit.targetFrequency}';
+      case HabitInterval.weekdays:
+        const names = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        final days = [
+          for (final d in habit.scheduleWeekdays)
+            if (d >= 1 && d <= 7) names[d],
+        ];
+        return days.isEmpty ? 'weekdays' : days.join(', ');
+      case HabitInterval.everyXDays:
+        final unit = switch (habit.scheduleUnit) {
+          ScheduleUnit.days => 'days',
+          ScheduleUnit.weeks => 'weeks',
+          ScheduleUnit.months => 'months',
+        };
+        return 'every ${habit.scheduleEvery} $unit';
+    }
   }
 
   // ---- ordering ---------------------------------------------------------------
