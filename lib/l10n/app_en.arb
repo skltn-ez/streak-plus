@@ -2129,5 +2129,125 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "plus_coach": "Coach",
+  "plus_coach_row": "AI coach",
+  "plus_coach_row_sub": "Chat, daily briefing and suggestions",
+  "plus_coach_stats_segment": "Stats",
+  "plus_coach_settings_title": "AI coach",
+  "plus_coach_settings_sub": "Connect an AI provider to chat with your coach. Everything else works without it.",
+  "plus_coach_name": "Coach name",
+  "plus_coach_name_hint": "What should the coach be called?",
+  "plus_coach_personality": "Personality",
+  "plus_coach_personality_hint": "Optional style hint, up to 200 characters",
+  "plus_coach_personality_too_long": "Keep it under 200 characters",
+  "plus_coach_share_spending": "Share spending summary with coach",
+  "plus_coach_share_spending_sub": "Sends this month's spend vs budget and category totals. Off by default.",
+  "plus_coach_providers": "Providers",
+  "plus_coach_no_provider": "No provider yet",
+  "plus_coach_no_provider_sub": "Add an OpenAI-compatible provider to start chatting.",
+  "plus_coach_add_provider": "Add provider",
+  "plus_coach_edit_provider": "Edit provider",
+  "plus_coach_provider_name": "Name",
+  "plus_coach_provider_base_url": "Base URL",
+  "plus_coach_provider_base_url_hint": "https://… (http only for localhost dev)",
+  "plus_coach_provider_model": "Model",
+  "plus_coach_provider_api_key": "API key",
+  "plus_coach_provider_api_key_hint": "Stored in secure storage on this device only",
+  "plus_coach_provider_active": "Active",
+  "plus_coach_provider_set_active": "Set active",
+  "plus_coach_provider_delete_confirm": "Delete this provider? Its API key is removed from this device.",
+  "plus_coach_provider_deleted": "Provider deleted",
+  "plus_coach_provider_saved": "Provider saved",
+  "plus_coach_test_connection": "Test connection",
+  "plus_coach_testing": "Testing…",
+  "plus_coach_test_ok": "Connection works",
+  "plus_coach_err_unreachable": "Could not reach the server. Check the URL and your connection.",
+  "plus_coach_err_offline": "No internet connection.",
+  "plus_coach_err_key_rejected": "The API key was rejected.",
+  "plus_coach_err_bad_url": "Check the base URL — it should look like https://host/v1",
+  "plus_coach_err_rate_limited": "The provider is rate limiting — try again later.",
+  "plus_coach_err_timeout": "The provider took too long to answer.",
+  "plus_coach_err_generic": "Something went wrong ({code}).",
+  "@plus_coach_err_generic": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "plus_coach_err_https_only": "Use an https:// URL (http is only allowed for localhost).",
+  "plus_coach_err_name_required": "Give the provider a name.",
+  "plus_coach_err_model_required": "Enter a model name.",
+  "plus_coach_err_key_required": "Enter the API key.",
+  "plus_coach_history": "History",
+  "plus_coach_clear_history": "Clear history",
+  "plus_coach_clear_history_confirm": "Delete all coach messages? This cannot be undone.",
+  "plus_coach_history_cleared": "History cleared",
+  "plus_coach_chat_empty_title": "Ask your coach anything",
+  "plus_coach_chat_empty_sub": "It can see your logged data summary — never your food or transactions in raw form.",
+  "plus_coach_input_hint": "Message {name}",
+  "@plus_coach_input_hint": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "plus_coach_send": "Send",
+  "plus_coach_stop": "Stop",
+  "plus_coach_retry": "Retry",
+  "plus_coach_thinking": "{name} is thinking…",
+  "@plus_coach_thinking": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "plus_coach_incomplete": "Response cut off — tap retry to try again.",
+  "plus_coach_no_provider_title": "Set up your coach first",
+  "plus_coach_no_provider_chat_sub": "Add an AI provider in Settings to start chatting.",
+  "plus_coach_open_settings": "Open settings",
+  "plus_coach_disclosure_title": "Before you chat",
+  "plus_coach_disclosure_body": "Your coach sends a summary of your logged data (profile, targets, weight trend, recent nutrition and habits{spending}) to {provider}. It never includes raw records or your API key. The provider's own privacy policy applies to what you send. {name} is an assistant, not a doctor or dietitian.",
+  "@plus_coach_disclosure_body": {
+    "placeholders": {
+      "provider": { "type": "String" },
+      "name": { "type": "String" },
+      "spending": { "type": "String" }
+    }
+  },
+  "plus_coach_disclosure_spending": ", and your monthly spending summary",
+  "plus_coach_disclosure_accept": "I understand — start chatting",
+  "plus_coach_sheet_title": "Ask {name} about this screen",
+  "@plus_coach_sheet_title": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "plus_coach_sheet_sub": "It knows which screen you're on: {screen}",
+  "@plus_coach_sheet_sub": {
+    "placeholders": {
+      "screen": { "type": "String" }
+    }
+  },
+  "plus_coach_briefing": "Daily briefing",
+  "plus_coach_briefing_sub": "A once-a-day summary from your coach",
+  "plus_coach_generate_briefing": "Generate briefing",
+  "plus_coach_generating": "Generating…",
+  "plus_coach_refresh_briefing": "Refresh",
+  "plus_coach_briefing_stale": "Generated {time} — your data has changed since",
+  "@plus_coach_briefing_stale": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "plus_coach_briefing_error": "Couldn't generate the briefing. Try again later.",
+  "plus_coach_suggestion_target": "Suggested target change",
+  "plus_coach_suggestion_from_to": "{from} → {to}",
+  "@plus_coach_suggestion_from_to": {
+    "placeholders": {
+      "from": { "type": "String" },
+      "to": { "type": "String" }
+    }
+  },
+  "plus_coach_suggestion_accept": "Apply from tomorrow",
+  "plus_coach_suggestion_decline": "Not now",
+  "plus_coach_suggestion_applied": "Target updated from tomorrow",
+  "plus_coach_suggestion_rejected": "Suggestion ignored"
 }
