@@ -244,6 +244,7 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
   }
 
   Future<void> _persist({bool leaving = false}) async {
+    if (_todos.isDisposed) return;
     _pending?.cancel();
     final title = _title.text.trim();
     final body = _body.text.trim();
@@ -269,6 +270,7 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
     final repeat = date.isEmpty ? null : _repeat;
 
     await _creating;
+    if (_todos.isDisposed) return;
     final existing = _existing;
     if (existing == null) {
       // plus: a new to-do is created on the first non-empty title —

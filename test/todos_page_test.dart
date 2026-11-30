@@ -110,8 +110,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'Book the flight');
+    // plus: the editor autosaves — no Save button; the debounce lands
+    // the write, then closing keeps it.
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byIcon(LucideIcons.arrowLeft));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 800));
 

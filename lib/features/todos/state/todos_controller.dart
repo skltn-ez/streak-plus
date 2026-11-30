@@ -34,17 +34,30 @@ class TodosController extends ChangeNotifier {
   _Tally? _tally;
   int _sectionsDay = 0;
 
+  // plus: the editor autosaves on dispose; a write already in flight can
+  // land after the provider has disposed this controller (tests, hot
+  // restart). Notifications after dispose are dropped, not thrown.
+  bool _disposed = false;
+  bool get isDisposed => _disposed;
+
   List<Todo> get all => _view ??= List.unmodifiable(_todos);
 
   _Tally get _counts => _tally ??= _Tally.of(_todos);
 
   @override
   void notifyListeners() {
+    if (_disposed) return;
     _view = null;
     _sections = null;
     _completed = null;
     _tally = null;
     super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   Todo? byId(String id) {
