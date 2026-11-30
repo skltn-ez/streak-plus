@@ -8,13 +8,15 @@ import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/minimal/minimal_kit.dart';
 import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/features/fuel/pages/goals_page.dart';
+// plus: phase 2 nutrition segment
+import 'package:streak/features/fuel/pages/nutrition_page.dart';
 import 'package:streak/features/fuel/pages/weight_page.dart';
 import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 
-/// Fuel tab shell (Streak+ phase 1): a slim segment bar switching between the
-/// implemented segments — Weight and Goals. Later phases append more segments
-/// to [_segments]; keep the bar and body swap generic.
+/// Fuel tab shell (Streak+ phase 1+2): a slim segment bar switching between
+/// the implemented segments — Nutrition, Weight and Goals. Later phases
+/// append more segments to [_segments]; keep the bar and body swap generic.
 class FuelPage extends StatefulWidget {
   const FuelPage({super.key});
 
@@ -32,11 +34,15 @@ class _FuelPageState extends State<FuelPage> {
     final minimal = settings.isMinimalStyle;
     final express = settings.isExpressStyle;
 
+    // plus: phase 2 — Nutrition is the first segment (Nutrition · Weight ·
+    // Goals); _segment 0 therefore opens Nutrition.
     final segments = [
+      l10n.plus_nutrition_segment,
       l10n.plus_fuel_weight_segment,
       l10n.plus_fuel_goals_segment,
     ];
     final bodies = [
+      const NutritionPage(),
       const WeightPage(),
       const GoalsPage(),
     ];
