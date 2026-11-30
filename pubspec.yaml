@@ -49,6 +49,9 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^5.0.0
   flutter_launcher_icons: ^0.14.1
+  # plus: live-test harness uses TestHandle.current.markSkipped; pinned to
+  # the exact version flutter_test depends on.
+  test_api: 0.7.10
 
 dependency_overrides:
   permission_handler_windows:

@@ -102,7 +102,10 @@ does and adds fitness, nutrition, a wallet and an AI coach.
   never print it (mask as `sk-...last4`). Before every push run
   `git grep -n "$env:STREAKPLUS_LLM_KEY"` (PowerShell) — if it matches anything, stop and
   remove it.
-- Keep live calls minimal (a few short requests per run) to stay inside the free quota.
+- Keep live calls minimal (a few short requests per run) to stay inside the free quota. The
+  harness paces requests ~10 s apart; on 429 it waits once (honouring `Retry-After`, max 60 s)
+  and retries that single request — a second 429 marks the test skipped as "rate-limited",
+  never failed. Do not add more live calls without need.
 
 ## Reference specs (read-only)
 `C:\dev\flightdeck\docs\` holds the previous app's proven specs: `PLAN.md`, `FEATURES-v1.1.md`,

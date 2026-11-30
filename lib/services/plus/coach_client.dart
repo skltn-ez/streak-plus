@@ -45,14 +45,20 @@ enum CoachErrorKind {
 }
 
 class CoachException implements Exception {
-  const CoachException(this.kind, {this.statusCode});
+  const CoachException(this.kind, {this.statusCode, this.retryAfter});
 
   final CoachErrorKind kind;
   final int? statusCode;
 
+  /// plus: parsed `Retry-After` response header (429 and other
+  /// retryable statuses) — lets callers back off politely. Null when
+  /// the server did not send a usable value.
+  final Duration? retryAfter;
+
   @override
   String toString() =>
-      'CoachException(${kind.name}${statusCode == null ? '' : ', $statusCode'})';
+      'CoachException(${kind.name}${statusCode == null ? '' : ', $statusCode'}'
+      '${retryAfter == null ? '' : ', retryAfter ${retryAfter!.inSeconds}s'})';
 }
 
 /// OpenAI-compatible chat client for AI-coach providers (Streak+ phase 4,
@@ -154,7 +160,7 @@ class CoachClient {
 
   void _checkStatus(http.StreamedResponse response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw _statusError(response.statusCode);
+      throw _statusError(response.statusCode, response.headers);
     }
   }
 
@@ -323,12 +329,31 @@ class CoachClient {
     }
   }
 
-  CoachException _statusError(int statusCode) => switch (statusCode) {
+  // plus: Retry-After is either delay-seconds or an HTTP-date.
+  static Duration? _retryAfter(Map<String, String> headers) {
+    final raw = headers['retry-after']?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    final seconds = int.tryParse(raw);
+    if (seconds != null) {
+      return Duration(seconds: seconds < 0 ? 0 : seconds);
+    }
+    final date = DateTime.tryParse(raw);
+    if (date != null) {
+      final wait = date.difference(DateTime.now());
+      return wait.isNegative ? Duration.zero : wait;
+    }
+    return null;
+  }
+
+  CoachException _statusError(
+          int statusCode, Map<String, String> headers) =>
+      switch (statusCode) {
         401 || 403 => CoachException(CoachErrorKind.keyRejected,
             statusCode: statusCode),
         404 => CoachException(CoachErrorKind.badUrl, statusCode: statusCode),
         429 => CoachException(CoachErrorKind.rateLimited,
-            statusCode: statusCode),
+            statusCode: statusCode,
+            retryAfter: _retryAfter(headers)),
         _ => CoachException(CoachErrorKind.generic, statusCode: statusCode),
       };
 

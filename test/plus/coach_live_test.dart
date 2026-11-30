@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/features/coach/data/coach_suggestion.dart';
 import 'package:streak/features/coach/prompts/system_prompt_v1.dart';
 import 'package:streak/services/plus/coach_client.dart';
+import 'package:test_api/hooks.dart' show TestHandle;
 
 String? get _base => Platform.environment['STREAKPLUS_LLM_BASE'];
 String? get _model => Platform.environment['STREAKPLUS_LLM_MODEL'];
@@ -41,6 +42,63 @@ CoachClient _client() => CoachClient(
       testTimeout: const Duration(seconds: 45),
     );
 
+// plus: live-request pacing — ~10 s between calls so a run stays well
+// inside free-tier quotas. On 429 the request waits once (honouring the
+// server's Retry-After, capped at 60 s) and retries exactly once; a
+// second 429 marks the test skipped as "rate-limited" instead of failed.
+const _pace = Duration(seconds: 10);
+const _maxRetryWait = Duration(seconds: 60);
+const _defaultRetryWait = Duration(seconds: 30);
+
+class _RateLimited implements Exception {
+  const _RateLimited();
+}
+
+DateTime? _lastRequestAt;
+
+Future<void> _gap() async {
+  final last = _lastRequestAt;
+  if (last != null) {
+    final wait = _pace - DateTime.now().difference(last);
+    if (wait > Duration.zero) await Future<void>.delayed(wait);
+  }
+  _lastRequestAt = DateTime.now();
+}
+
+Future<T> _request<T>(Future<T> Function() call) async {
+  await _gap();
+  Duration? retryAfter;
+  try {
+    return await call();
+  } on CoachException catch (e) {
+    if (e.kind != CoachErrorKind.rateLimited) rethrow;
+    retryAfter = e.retryAfter;
+  }
+  var wait = retryAfter ?? _defaultRetryWait;
+  if (wait > _maxRetryWait) wait = _maxRetryWait;
+  await Future<void>.delayed(wait);
+  await _gap();
+  try {
+    return await call();
+  } on CoachException catch (e) {
+    if (e.kind == CoachErrorKind.rateLimited) {
+      TestHandle.current.markSkipped('rate-limited');
+      throw const _RateLimited();
+    }
+    rethrow;
+  }
+}
+
+/// Runs a live test body; a persistent 429 surfaces as a skip, not a
+/// failure.
+Future<void> _liveTest(Future<void> Function() body) async {
+  try {
+    await body();
+  } on _RateLimited {
+    // Already marked skipped via TestHandle.current.markSkipped.
+  }
+}
+
 void main() {
   // Cheap sanity: all three vars must be present together.
   test('env config is complete or fully absent', () {
@@ -52,10 +110,10 @@ void main() {
   group('live provider', () {
     test(
       'testConnection succeeds against the real endpoint',
-      () async {
+      () => _liveTest(() async {
         final client = _client();
-        await client.testConnection();
-      },
+        await _request(client.testConnection);
+      }),
       tags: 'live',
       skip: !_configured ? _skipReason : false,
       timeout: const Timeout(Duration(minutes: 2)),
@@ -63,16 +121,17 @@ void main() {
 
     test(
       'chat round-trip returns a non-empty reply',
-      () async {
-        final reply = await _client().chat(
-          messages: const [
-            CoachMessage(role: 'user', content: 'Reply with one short word.'),
-          ],
-          stream: false,
-        );
+      () => _liveTest(() async {
+        final reply = await _request(() => _client().chat(
+              messages: const [
+                CoachMessage(
+                    role: 'user', content: 'Reply with one short word.'),
+              ],
+              stream: false,
+            ));
         expect(reply.text.trim(), isNotEmpty);
         expect(reply.incomplete, isFalse);
-      },
+        }),
       tags: 'live',
       skip: !_configured ? _skipReason : false,
       timeout: const Timeout(Duration(minutes: 2)),
@@ -80,19 +139,20 @@ void main() {
 
     test(
       'streaming delivers deltas and a complete reply',
-      () async {
+      () => _liveTest(() async {
         final deltas = <String>[];
-        final reply = await _client().chat(
-          messages: const [
-            CoachMessage(
-                role: 'user', content: 'Count from 1 to 5, one per line.'),
-          ],
-          onDelta: deltas.add,
-        );
+        final reply = await _request(() => _client().chat(
+              messages: const [
+                CoachMessage(
+                    role: 'user',
+                    content: 'Count from 1 to 5, one per line.'),
+              ],
+              onDelta: deltas.add,
+            ));
         expect(deltas, isNotEmpty);
         expect(deltas.join(), reply.text);
         expect(reply.text.trim(), isNotEmpty);
-      },
+        }),
       tags: 'live',
       skip: !_configured ? _skipReason : false,
       timeout: const Timeout(Duration(minutes: 2)),
@@ -100,23 +160,23 @@ void main() {
 
     test(
       'coach JSON envelope parses through parseCoachJson',
-      () async {
+      () => _liveTest(() async {
         // The real system prompt + a trivial question: the model must
         // honour the {"schema_version":1,...} output contract and the
         // production parser must accept it.
-        final reply = await _client().chat(
-          messages: [
-            CoachMessage(
-              role: 'system',
-              content: buildSystemPromptV1(coachName: 'Coach'),
-            ),
-            const CoachMessage(
-              role: 'user',
-              content: 'In one sentence, what is a calorie?',
-            ),
-          ],
-          stream: false,
-        );
+        final reply = await _request(() => _client().chat(
+              messages: [
+                CoachMessage(
+                  role: 'system',
+                  content: buildSystemPromptV1(coachName: 'Coach'),
+                ),
+                const CoachMessage(
+                  role: 'user',
+                  content: 'In one sentence, what is a calorie?',
+                ),
+              ],
+              stream: false,
+            ));
         final parsed = parseCoachJson(reply.text);
         switch (parsed) {
           case CoachAssistantReply(:final message):
@@ -128,7 +188,7 @@ void main() {
             fail('model did not produce a v1 JSON envelope: '
                 '${text.length > 200 ? '${text.substring(0, 200)}…' : text}');
         }
-      },
+        }),
       tags: 'live',
       skip: !_configured ? _skipReason : false,
       timeout: const Timeout(Duration(minutes: 2)),
