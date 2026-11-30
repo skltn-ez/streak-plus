@@ -13,6 +13,7 @@ class SegmentPager extends StatefulWidget {
     required this.headerBuilder,
     this.initialIndex = 0,
     this.pageRequest,
+    this.onPageChanged,
   });
 
   /// One page per segment, in selector order.
@@ -35,6 +36,11 @@ class SegmentPager extends StatefulWidget {
   /// survive until the pager exists, so they also work on first build).
   final ValueNotifier<int?>? pageRequest;
 
+  /// plus: fired once per segment change (swipe or tap) and once with the
+  /// initial index after the first frame — lets pages react to segment
+  /// switches (e.g. collapsing the coach briefing).
+  final ValueChanged<int>? onPageChanged;
+
   @override
   State<SegmentPager> createState() => _SegmentPagerState();
 }
@@ -43,6 +49,7 @@ class _SegmentPagerState extends State<SegmentPager> {
   late final PageController _controller;
   late int _index;
   late double _fraction;
+  int _notifiedIndex = -1;
 
   @override
   void initState() {
@@ -54,6 +61,15 @@ class _SegmentPagerState extends State<SegmentPager> {
     widget.pageRequest?.addListener(_consumePageRequest);
     // plus: a request may have arrived before this pager was built.
     _consumePageRequest();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _notifyPageChanged();
+    });
+  }
+
+  void _notifyPageChanged() {
+    if (_index == _notifiedIndex) return;
+    _notifiedIndex = _index;
+    widget.onPageChanged?.call(_index);
   }
 
   void _consumePageRequest() {
@@ -86,6 +102,7 @@ class _SegmentPagerState extends State<SegmentPager> {
       _index = index;
       _fraction = page;
     });
+    _notifyPageChanged();
   }
 
   void _select(int i) {

@@ -5,9 +5,9 @@ import 'package:streak/features/statistics/pages/statistics_page.dart';
 
 import '../support/app_harness.dart';
 
-// plus: Insights header — the Stats|Coach selector must render below the
-// title row (app bar / headline) in every design style, never under the
-// status bar overlapping the title.
+// plus: Insights header — there is no title anymore; the Stats|Coach
+// selector is the first element directly under the status bar in every
+// design style.
 void main() {
   useEmptyStore();
 
@@ -25,15 +25,16 @@ void main() {
         settings: entry.value,
       );
 
-      expect(find.text('Insights'), findsWidgets);
-      expect(find.text('Statistics'), findsNothing);
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('Insights'), findsNothing);
       expect(find.text('Stats'), findsOneWidget);
       expect(find.text('Coach'), findsOneWidget);
 
-      final appBarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+      // The selector sits at the very top of the body — only the status
+      // bar inset above it (0 in tests, so essentially the top edge).
       final selectorTop =
           tester.getTopLeft(find.byType(SegmentedSelector)).dy;
-      expect(selectorTop, greaterThanOrEqualTo(appBarBottom - 0.5));
+      expect(selectorTop, lessThan(20));
     });
   }
 }

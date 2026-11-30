@@ -102,9 +102,10 @@ class _MinimalStatisticsPageState extends State<MinimalStatisticsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(toolbarHeight: 52),
       // plus: phase 4 coach — Stats | Coach segments, swipeable.
       // plus: pageRequest lets the settings Chat history list jump to Coach.
+      // plus: no bar and no title — the Stats|Coach selector is the
+      // first element, directly under the status bar.
       body: SegmentPager(
         pageRequest: CoachChatController.insightsPageRequest,
         children: [
@@ -300,42 +301,28 @@ class _MinimalStatisticsPageState extends State<MinimalStatisticsPage> {
           // plus: phase 4 coach — the Coach segment (chat + suggestions).
           const CoachChatPage(),
         ],
-        // plus: title row above the selector, same as FuelPage.
-        headerBuilder: (context, index, fraction, onSelect) {
-          final safe = context.safeInsets;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20 + safe.left,
-                  14,
-                  20 + safe.right,
-                  0,
-                ),
-                // plus: the tab is "Insights" in every style.
-                child: MinimalTitle(title: context.l10n.plus_insights),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20 + safe.left,
-                  2,
-                  20 + safe.right,
-                  12,
-                ),
-                child: SegmentedSelector(
-                  labels: [
-                    context.l10n.plus_coach_stats_segment,
-                    context.l10n.plus_coach,
-                  ],
-                  index: index,
-                  fraction: fraction,
-                  onChanged: onSelect,
-                ),
-              ),
+        // plus: the pager reports segment switches so the coach briefing
+        // card can collapse when the user leaves Coach.
+        onPageChanged: (i) => CoachChatController.insightsSegment.value = i,
+        // plus: selector first — no title row anymore.
+        headerBuilder: (context, index, fraction, onSelect) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20 + MediaQuery.paddingOf(context).left,
+            // plus: no app bar anymore — clear the status bar ourselves.
+            MediaQuery.paddingOf(context).top + 12,
+            20 + MediaQuery.paddingOf(context).right,
+            12,
+          ),
+          child: SegmentedSelector(
+            labels: [
+              context.l10n.plus_coach_stats_segment,
+              context.l10n.plus_coach,
             ],
-          );
-        },
+            index: index,
+            fraction: fraction,
+            onChanged: onSelect,
+          ),
+        ),
       ),
     );
   }

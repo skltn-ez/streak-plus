@@ -197,6 +197,11 @@ class CoachChatController extends ChangeNotifier {
   static final ValueNotifier<String?> openConversationRequest =
       ValueNotifier(null);
 
+  /// plus: live index of the Insights SegmentPager (0 = Stats, 1 = Coach),
+  /// fed by each statistics page's `onPageChanged`. The briefing card
+  /// collapses when the user switches away from Coach.
+  static final ValueNotifier<int> insightsSegment = ValueNotifier(0);
+
   /// plus: asks the app to show [conversationId] inside Insights → Coach.
   /// The Coach segment is the second page of the Insights pager.
   static void requestOpenConversation(String conversationId) {

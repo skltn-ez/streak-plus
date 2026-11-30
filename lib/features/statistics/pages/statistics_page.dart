@@ -86,15 +86,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
     if (settings.isMinimalStyle) return const MinimalStatisticsPage();
 
     return Scaffold(
-      // plus: no extendBodyBehindAppBar — the Stats|Coach selector in the
-      // SegmentPager header must sit below the app bar, not under it.
-      appBar: AppBar(
-        // plus: the tab is "Insights" in every style, not "Statistics".
-        title: Text(context.l10n.plus_insights),
-      ),
-      // plus: phase 4 coach — Stats | Coach segments, swipeable like
-      // FuelPage/PlanPage; pageRequest lets the settings Chat history
-      // list jump straight to the Coach segment.
+      // plus: no app bar and no title — the Stats|Coach selector is the
+      // first element, directly under the status bar (safe-area aware).
       body: SegmentPager(
         pageRequest: CoachChatController.insightsPageRequest,
         children: [
@@ -132,7 +125,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
           return ListView(
             padding: context.pagePadding(
               16,
-              8 + MediaQuery.paddingOf(context).top,
+              // plus: the status-bar inset moved to the pager header.
+              8,
               16,
               104,
             ),
@@ -358,10 +352,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
         // plus: phase 4 coach — the Coach segment (chat + suggestions).
         const CoachChatPage(),
       ],
+      // plus: the pager reports segment switches so the coach briefing
+      // card can collapse when the user leaves Coach.
+      onPageChanged: (i) => CoachChatController.insightsSegment.value = i,
       headerBuilder: (context, index, fraction, onSelect) => Padding(
         padding: EdgeInsets.fromLTRB(
           20 + MediaQuery.paddingOf(context).left,
-          8,
+          // plus: no app bar anymore — clear the status bar ourselves.
+          MediaQuery.paddingOf(context).top + 8,
           20 + MediaQuery.paddingOf(context).right,
           8,
         ),
