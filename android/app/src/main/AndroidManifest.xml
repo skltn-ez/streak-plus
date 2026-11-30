@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
 
+    <!-- plus: AI coach (opt-in) talks to user-configured OpenAI-compatible
+         providers. Added in its own commit per the network rule; every other
+         feature keeps working fully offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Keeps a running focus session alive and visible while the app is in the
          background. Started only while a session is running, stopped with it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
