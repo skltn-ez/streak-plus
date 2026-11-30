@@ -78,11 +78,12 @@ void main() {
     });
 
     test('disable persists off and keeps selections', () async {
-      final repo = FakeCalendarRepository(calendars: [_cal('a')]);
+      final repo =
+          FakeCalendarRepository(calendars: [_cal('a'), _cal('b')]);
       final controller = CalendarController(repository: repo);
       await controller.setEnabled(true);
       await controller.setUniCalendar('uni-1');
-      controller.toggleCalendar('a');
+      controller.toggleCalendar('a'); // untick a → shows b only
       await _settle();
 
       await controller.setEnabled(false);
@@ -90,12 +91,13 @@ void main() {
       expect(controller.enabled, isFalse);
       final settings = LocalStore.readCalendarSettings()!;
       expect(settings['enabled'], isFalse);
-      expect(settings['selectedCalendarIds'], ['a']);
+      expect(settings['calendarShowAll'], isFalse);
+      expect(settings['selectedCalendarIds'], ['b']);
       expect(settings['uniCalendarId'], 'uni-1');
       // Re-enable restores everything.
       repo.permission = CalendarPermissionStatus.granted;
       await controller.setEnabled(true);
-      expect(controller.selectedCalendarIds, {'a'});
+      expect(controller.selectedCalendarIds, {'b'});
       expect(controller.uniCalendarId, 'uni-1');
     });
   });
@@ -105,14 +107,40 @@ void main() {
       final repo = FakeCalendarRepository(calendars: [_cal('a'), _cal('b')]);
       final first = CalendarController(repository: repo);
       await first.setEnabled(true);
-      first.toggleCalendar('a');
+      first.toggleCalendar('a'); // untick a → allowlist {b}
       await first.setUniCalendar('uni-1');
       await _settle();
 
       final second = CalendarController(repository: repo);
       expect(second.enabled, isTrue);
-      expect(second.selectedCalendarIds, {'a'});
+      expect(second.selectedCalendarIds, {'b'});
       expect(second.uniCalendarId, 'uni-1');
+    });
+
+    test('unticking the last calendar shows none', () async {
+      final repo = FakeCalendarRepository(
+        calendars: [_cal('a')],
+        events: [
+          FakeCalendarRepository.event(
+            eventId: 'e-a',
+            calendarId: 'a',
+            title: 'In A',
+            startDate: DateTime(2025, 6, 10, 9),
+            endDate: DateTime(2025, 6, 10, 10),
+          ),
+        ],
+      );
+      final controller = CalendarController(repository: repo);
+      await controller.setEnabled(true);
+      await controller.loadEvents(DateTime(2025, 6, 9), DateTime(2025, 6, 12));
+      expect(controller.events, hasLength(1));
+
+      controller.toggleCalendar('a'); // {a} − a = {} custom → none
+      await _settle();
+
+      expect(controller.showAllCalendars, isFalse);
+      expect(controller.selectedCalendarIds, isEmpty);
+      expect(controller.events, isEmpty);
     });
   });
 
@@ -159,13 +187,14 @@ void main() {
       final unfiltered = repo.calls.lastWhere((c) => c.method == 'listEvents');
       expect(unfiltered.args['calendarIds'], isNull);
 
-      controller.toggleCalendar('a'); // {a} — only calendar a
+      // plus: unticking 'a' materializes {a,b} then removes 'a' → {b}.
+      controller.toggleCalendar('a');
       await _settle();
-      expect(controller.events.map((e) => e.eventId), ['e-a']);
+      expect(controller.events.map((e) => e.eventId), ['e-b']);
       final filtered = repo.calls.lastWhere((c) => c.method == 'listEvents');
-      expect(filtered.args['calendarIds'], ['a']);
+      expect(filtered.args['calendarIds'], ['b']);
 
-      controller.toggleCalendar('a'); // {} — back to all
+      controller.toggleCalendar('a'); // {a,b} — everything again
       await _settle();
       expect(controller.events.map((e) => e.eventId), ['e-a', 'e-b']);
     });

@@ -2276,10 +2276,10 @@
   "plus_calendar_calendars_sub": "Pick which device calendars appear in Plan and on the Calendar tab.",
   "plus_calendar_no_calendars": "No calendars found. Check that calendar access is allowed.",
   "plus_calendar_uni_label": "Timetable calendar",
-  "plus_calendar_uni_sub": "Class events are written to this calendar. Create a calendar named \"Uni\" once in Google Calendar, then pick it here.",
-  "plus_calendar_uni_empty": "No writable calendar found. Create one in Google Calendar first.",
+  "plus_calendar_uni_sub": "The calendar your class timetable reads from. New classes are written here when the calendar allows it.",
+  "plus_calendar_uni_empty": "No calendars found on this device.",
   "plus_calendar_timetable": "Class timetable",
-  "plus_calendar_timetable_sub": "Weekly classes become recurring events in the Uni calendar.",
+  "plus_calendar_timetable_sub": "Weekly classes from your device calendar, plus events you add here.",
   "plus_calendar_events_failed": "Couldn't load calendar events.",
   "plus_plan_calendar": "Calendar",
   "plus_cal_new_event": "New event",
@@ -2304,8 +2304,8 @@
   "plus_cal_teacher": "Teacher (optional)",
   "plus_cal_semester_start": "Semester start",
   "plus_cal_semester_end": "Semester end",
-  "plus_cal_no_classes": "No classes yet — add one and it appears in your Uni calendar.",
-  "plus_cal_no_uni": "Pick a Uni calendar in Settings → Streak+ → Calendar first.",
+  "plus_cal_no_classes": "No classes yet — add one and it appears in your calendar.",
+  "plus_cal_no_uni": "Pick the calendar that holds your classes first.",
   "plus_cal_missing_event": "The calendar event for this class was deleted.",
   "plus_cal_recreate_event": "Recreate event",
   "plus_cal_delete_class_confirm": "Delete this class and its calendar event?",
@@ -2318,5 +2318,32 @@
   "plus_cal_dow_thu": "Thu",
   "plus_cal_dow_fri": "Fri",
   "plus_cal_dow_sat": "Sat",
-  "plus_cal_dow_sun": "Sun"
+  "plus_cal_dow_sun": "Sun",
+  "plus_cal_read_only_badge": "Read-only",
+  "plus_cal_pick_calendar": "Pick the calendar that holds your classes",
+  "plus_cal_classes_in": "Weekly classes become recurring events in {calendar}.",
+  "@plus_cal_classes_in": {
+    "placeholders": { "calendar": { "type": "String" } }
+  },
+  "plus_cal_classes_readonly_in": "Classes are shown from {calendar} but new classes can't be added.",
+  "@plus_cal_classes_readonly_in": {
+    "placeholders": { "calendar": { "type": "String" } }
+  },
+  "plus_cal_timetable_empty": "No classes found in {calendar} ({start} – {end}).",
+  "@plus_cal_timetable_empty": {
+    "placeholders": {
+      "calendar": { "type": "String" },
+      "start": { "type": "String" },
+      "end": { "type": "String" }
+    }
+  },
+  "plus_cal_timetable_sync_hint": "Check that the calendar is syncing on the phone: Google Calendar app → Settings → the calendar → Sync on.",
+  "plus_cal_open_in_calendar": "Open in Google Calendar",
+  "plus_cal_hide_class": "Hide",
+  "plus_cal_hidden_classes": "Hidden classes",
+  "plus_cal_show_hidden": "Show hidden",
+  "plus_cal_unhide_class": "Unhide",
+  "plus_cal_from_calendar": "From your calendar",
+  "plus_cal_open_failed": "Couldn't open the calendar app.",
+  "plus_cal_account_local": "This device"
 }

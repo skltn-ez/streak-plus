@@ -15,27 +15,58 @@ import 'package:streak/core/widgets/add_fab.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_text_field.dart';
 import 'package:streak/core/widgets/time_picker.dart';
+import 'package:streak/features/calendar/data/calendar_repository.dart';
 import 'package:streak/features/calendar/data/class_schedule.dart';
+import 'package:streak/features/calendar/data/timetable_discovery.dart';
 import 'package:streak/features/calendar/pages/calendar_settings_page.dart';
 import 'package:streak/features/calendar/state/calendar_controller.dart';
 import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-/// Class timetable (phase-calendar): weekly classes stored locally and
-/// mirrored as recurring events into the chosen Uni device calendar.
+/// Class timetable (phase-calendar): Streak+-created weekly classes plus
+/// classes discovered from the chosen timetable calendar — recurring
+/// series by RRULE, repeated one-off events grouped by title + weekday +
+/// time. Foreign events are shown but never modified by Streak+; on a
+/// read-only calendar adding/editing is disabled.
 ///
 /// Reachable from Settings → Streak+ → Calendar and from the Calendar
 /// segment's toolbar. Style-branched shell like CoachSettingsPage; class
 /// cards and the editor sheet reuse the Fuel kit so all three app styles
 /// render.
-class TimetablePage extends StatelessWidget {
+class TimetablePage extends StatefulWidget {
   const TimetablePage({super.key});
+
+  @override
+  State<TimetablePage> createState() => _TimetablePageState();
+}
+
+class _TimetablePageState extends State<TimetablePage> {
+  bool _showHidden = false;
+
+  /// Loads the timetable calendar's events when the chosen calendar
+  /// changed (or on first visit). Runs post-frame — never during build.
+  void _ensureTimetableEvents(CalendarController? controller) {
+    if (controller == null) return;
+    final uniId = controller.uniCalendarId;
+    if (uniId == null ||
+        controller.timetableCalendarId == uniId ||
+        controller.timetableLoading) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(controller.loadTimetable(today: AppClock.today()));
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     context.watch<SettingsController>();
     final controller = context.watch<CalendarController?>();
+    _ensureTimetableEvents(controller);
     final children = _body(context, controller);
 
     if (context.read<SettingsController>().isExpressStyle) {
@@ -60,8 +91,15 @@ class TimetablePage extends StatelessWidget {
     );
   }
 
+  /// Adding/editing needs a writable timetable calendar — on a
+  /// read-only (subscribed/shared) calendar classes can only be shown.
+  bool _canEdit(CalendarController? controller) =>
+      controller != null &&
+      controller.uniCalendarId != null &&
+      controller.uniCalendar?.readOnly != true;
+
   Widget? _fab(BuildContext context, CalendarController? controller) {
-    if (controller == null || controller.uniCalendarId == null) return null;
+    if (!_canEdit(controller)) return null;
     return AddFab(
       icon: LucideIcons.plus,
       label: context.l10n.plus_cal_add_class,
@@ -82,24 +120,100 @@ class TimetablePage extends StatelessWidget {
       ];
     }
 
-    final children = <Widget>[
-      if (controller.uniCalendarId == null) ...[
+    if (controller.uniCalendarId == null) {
+      return [
         _NoUniCard(controller: controller),
         const SizedBox(height: 14),
-      ],
-      if (controller.classes.isEmpty)
-        FuelCard(
-          child: Text(
-            l10n.plus_cal_no_classes,
-            style: sheetBodyStyle(context, color: context.tokens.muted),
+      ];
+    }
+
+    final uni = controller.uniCalendar;
+    final readOnly = uni?.readOnly ?? false;
+
+    // plus: discovered foreign entries — managed ones are rendered from
+    // controller.classes instead so nothing shows twice.
+    final entries = discoverTimetableClasses(
+      events: controller.timetableEvents,
+      managed: controller.classes,
+      hiddenKeys: controller.hiddenTimetableKeys,
+      readOnly: readOnly,
+    );
+    final visible = [
+      for (final e in entries)
+        if (!e.isManaged && !e.hidden) e,
+    ];
+    final hidden = [
+      for (final e in entries)
+        if (!e.isManaged && e.hidden) e,
+    ];
+
+    // Merge managed classes and discovered entries into one list sorted
+    // by first weekday then start time.
+    final items = <({int day, int minute, Widget card})>[
+      for (final cls in controller.classes)
+        (
+          day: cls.weekdays.isEmpty ? 8 : cls.weekdays.first,
+          minute: cls.startMinute,
+          card: _ClassCard(cls: cls),
+        ),
+      for (final e in visible)
+        (
+          day: e.weekdays.isEmpty ? 8 : e.weekdays.first,
+          minute: e.startMinute,
+          card: _ForeignClassCard(entry: e, hidden: false),
+        ),
+    ]..sort((a, b) {
+        final byDay = a.day.compareTo(b.day);
+        if (byDay != 0) return byDay;
+        final byTime = a.minute.compareTo(b.minute);
+        if (byTime != 0) return byTime;
+        return 0;
+      });
+
+    final children = <Widget>[
+      if (readOnly)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _ReadOnlyBanner(calendarName: uni?.name ?? ''),
+        ),
+      if (controller.timetableLoading && controller.timetableEvents.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (controller.timetableError != null &&
+          controller.timetableEvents.isEmpty)
+        _TimetableErrorCard(
+          controller: controller,
+          onRetry: () => unawaited(
+            controller.loadTimetable(today: AppClock.today()),
           ),
         )
-      else
-        for (final cls in controller.classes) ...[
-          _ClassCard(cls: cls),
-          const SizedBox(height: 10),
-        ],
-      if (controller.uniCalendarId != null)
+      else if (items.isEmpty)
+        _EmptyTimetableCard(controller: controller),
+      for (final item in items) ...[
+        item.card,
+        const SizedBox(height: 10),
+      ],
+      if (hidden.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        TextButton.icon(
+          onPressed: () => setState(() => _showHidden = !_showHidden),
+          icon: Icon(
+            _showHidden ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+            size: 16,
+          ),
+          label: Text(
+            '${l10n.plus_cal_hidden_classes} (${hidden.length})',
+          ),
+        ),
+        if (_showHidden)
+          for (final e in hidden) ...[
+            _ForeignClassCard(entry: e, hidden: true),
+            const SizedBox(height: 10),
+          ],
+      ],
+      if (_canEdit(controller))
         FuelButton(
           label: l10n.plus_cal_add_class,
           icon: LucideIcons.plus,
@@ -155,6 +269,252 @@ class _NoUniCard extends StatelessWidget {
             onPressed: () => AppNavigator.push(const CalendarSettingsPage()),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Read-only / error / empty states
+// ---------------------------------------------------------------------------
+
+class _ReadOnlyBanner extends StatelessWidget {
+  const _ReadOnlyBanner({required this.calendarName});
+
+  final String calendarName;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FuelCard(
+      child: Row(
+        children: [
+          Icon(LucideIcons.eye, size: 18, color: context.tokens.muted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              calendarName.isEmpty
+                  ? l10n.plus_cal_read_only_badge
+                  : l10n.plus_cal_classes_readonly_in(calendarName),
+              style: sheetBodyStyle(context, size: 12.5, color: context.tokens.muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimetableErrorCard extends StatelessWidget {
+  const _TimetableErrorCard({required this.controller, required this.onRetry});
+
+  final CalendarController controller;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FuelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.circleAlert, size: 20, color: context.tokens.danger),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.plus_calendar_events_failed,
+                  style: sheetOptionStyle(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FuelButton(
+            label: l10n.plus_cal_retry,
+            icon: LucideIcons.refreshCw,
+            tonal: true,
+            onPressed: onRetry,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyTimetableCard extends StatelessWidget {
+  const _EmptyTimetableCard({required this.controller});
+
+  final CalendarController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
+    final uniName = controller.uniCalendar?.name ??
+        controller.uniCalendarId ??
+        '';
+    final start = controller.timetableStart;
+    final end = controller.timetableEnd;
+    final startText = start == null
+        ? ''
+        : fuelDayText(ClassSchedule.isoDate(start), locale);
+    final endText = end == null
+        ? ''
+        : fuelDayText(ClassSchedule.isoDate(end), locale);
+
+    return FuelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.plus_cal_timetable_empty(uniName, startText, endText),
+            style: sheetOptionStyle(context),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.plus_cal_timetable_sync_hint,
+            style: sheetBodyStyle(context, size: 12.5, color: context.tokens.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Foreign (calendar-discovered) class card — shown, hideable, never edited
+// ---------------------------------------------------------------------------
+
+class _ForeignClassCard extends StatelessWidget {
+  const _ForeignClassCard({required this.entry, required this.hidden});
+
+  final TimetableEntry entry;
+  final bool hidden;
+
+  Future<void> _openInCalendar(BuildContext context) async {
+    final event = entry.representative;
+    if (event == null) return;
+    final l10n = context.l10n;
+    // plus: opens the device Calendar app at the event's start — the
+    // provider event id is not a Google Calendar deep-link id.
+    final uri = Uri.parse(
+      'content://com.android.calendar.time/'
+      '${event.startDate.millisecondsSinceEpoch}',
+    );
+    try {
+      final ok = await launchUrl(uri);
+      if (!ok && context.mounted) {
+        AppSnackbar.error(context, l10n.plus_cal_open_failed);
+      }
+    } catch (_) {
+      if (context.mounted) {
+        AppSnackbar.error(context, l10n.plus_cal_open_failed);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final muted = context.tokens.muted;
+    final controller = context.read<CalendarController?>();
+
+    final details = <String>[
+      if (entry.location != null && entry.location!.trim().isNotEmpty)
+        entry.location!.trim(),
+      if (entry.description != null && entry.description!.trim().isNotEmpty)
+        entry.description!.trim(),
+    ].join(' · ');
+
+    return FuelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(entry.title, style: sheetOptionStyle(context)),
+              ),
+              _ForeignBadge(label: l10n.plus_cal_from_calendar),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final day in entry.weekdays)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: context.colors.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _dowLabel(context, day),
+                    style: sheetLabelStyle(
+                      context,
+                      size: 11,
+                      color: context.colors.primary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${_minutesLabel(entry.startMinute)} – ${_minutesLabel(entry.endMinute)}',
+            style: sheetBodyStyle(context, size: 13, color: muted),
+          ),
+          if (details.isNotEmpty)
+            Text(details, style: sheetBodyStyle(context, size: 12.5, color: muted)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton.icon(
+                onPressed: () => _openInCalendar(context),
+                icon: Icon(LucideIcons.externalLink, size: 15),
+                label: Text(l10n.plus_cal_open_in_calendar),
+              ),
+              if (controller != null)
+                TextButton.icon(
+                  onPressed: () => controller.toggleHiddenTimetableKey(entry.key),
+                  icon: Icon(
+                    hidden ? LucideIcons.eye : LucideIcons.eyeOff,
+                    size: 15,
+                  ),
+                  label: Text(
+                    hidden ? l10n.plus_cal_unhide_class : l10n.plus_cal_hide_class,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ForeignBadge extends StatelessWidget {
+  const _ForeignBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: context.colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        label,
+        style: sheetLabelStyle(context, size: 10.5, color: context.tokens.muted),
       ),
     );
   }
@@ -452,6 +812,15 @@ class _ClassEditorSheetState extends State<_ClassEditorSheet> {
         setState(() {
           _saving = false;
           _error = l10n.plus_cal_no_uni;
+        });
+      }
+    } on CalendarException {
+      // plus: provider failures (e.g. read-only calendar) surface in the
+      // sheet instead of crashing.
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = l10n.plus_calendar_events_failed;
         });
       }
     }

@@ -301,13 +301,46 @@ class _CalendarsCard extends StatelessWidget {
               style: sheetBodyStyle(context, color: context.tokens.muted),
             )
           else
-            for (final calendar in calendars)
-              _CalendarCheckRow(
-                calendar: calendar,
-                selected: controller.selectedCalendarIds.contains(calendar.id),
-                onTap: () => controller.toggleCalendar(calendar.id),
-              ),
+            // plus: grouped by account — the account email heads each
+            // section, calendar name first in each row.
+            for (final group in _groupByAccount(context, calendars)) ...[
+              _AccountHeader(label: group.key),
+              for (final calendar in group.value)
+                _CalendarCheckRow(
+                  calendar: calendar,
+                  selected: controller.showAllCalendars ||
+                      controller.selectedCalendarIds.contains(calendar.id),
+                  onTap: () => controller.toggleCalendar(calendar.id),
+                ),
+            ],
         ],
+      ),
+    );
+  }
+}
+
+/// Groups calendars by account, preserving first-seen order.
+List<MapEntry<String, List<Calendar>>> _groupByAccount(
+    BuildContext context, List<Calendar> calendars) {
+  final groups = <String, List<Calendar>>{};
+  for (final c in calendars) {
+    groups.putIfAbsent(calendarGroupKey(context, c), () => []).add(c);
+  }
+  return groups.entries.toList();
+}
+
+class _AccountHeader extends StatelessWidget {
+  const _AccountHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
+      child: Text(
+        label,
+        style: sheetLabelStyle(context, size: 12, color: context.tokens.muted),
       ),
     );
   }
@@ -349,11 +382,21 @@ class _CalendarCheckRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      calendar.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sheetOptionStyle(context),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            calendar.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sheetOptionStyle(context),
+                          ),
+                        ),
+                        if (calendar.readOnly) ...[
+                          const SizedBox(width: 6),
+                          const _ReadOnlyBadge(),
+                        ],
+                      ],
                     ),
                     if (account != null && account.isNotEmpty)
                       Text(
@@ -379,23 +422,46 @@ class _CalendarCheckRow extends StatelessWidget {
   }
 }
 
+class _ReadOnlyBadge extends StatelessWidget {
+  const _ReadOnlyBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: context.colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        context.l10n.plus_cal_read_only_badge,
+        style: sheetLabelStyle(context, size: 10.5, color: context.tokens.muted),
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Uni (timetable) calendar picker
 // ---------------------------------------------------------------------------
 
-/// Writable Google calendars: !readOnly and (accountType contains 'com.google'
-/// OR accountName contains 'google', case-insensitive). Falls back to all
-/// writable calendars when no Google account is visible.
-List<Calendar> writableGoogleCalendars(List<Calendar> calendars) {
-  bool isGoogle(Calendar c) {
-    final type = c.accountType?.toLowerCase() ?? '';
-    final name = c.accountName?.toLowerCase() ?? '';
-    return type.contains('com.google') || name.contains('google');
-  }
+/// Timetable-calendar candidates: every non-hidden calendar, writable
+/// and read-only — existing class calendars (e.g. a subscribed "Herald")
+/// can be picked for reading; the UI disables adding when read-only.
+/// Sorted by name for findability.
+List<Calendar> timetableCalendarOptions(List<Calendar> calendars) {
+  final options =
+      calendars.where((c) => !c.hidden).toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  return options;
+}
 
-  final writable = calendars.where((c) => !c.readOnly && !c.hidden).toList();
-  final google = writable.where(isGoogle).toList();
-  return google.isNotEmpty ? google : writable;
+/// Group key for the "Calendars to show" checklist: the account email,
+/// or a local label when the platform exposes none.
+String calendarGroupKey(BuildContext context, Calendar c) {
+  final account = c.accountName?.trim();
+  if (account != null && account.isNotEmpty) return account;
+  return context.l10n.plus_cal_account_local;
 }
 
 class _UniCard extends StatelessWidget {
@@ -405,9 +471,13 @@ class _UniCard extends StatelessWidget {
 
   Future<void> _pick(BuildContext context) async {
     final l10n = context.l10n;
-    final options = writableGoogleCalendars(controller.calendars);
+    final options = timetableCalendarOptions(controller.calendars);
     if (options.isEmpty) return;
-    final labels = [l10n.off, for (final c in options) c.name];
+    final labels = [
+      l10n.off,
+      for (final c in options)
+        c.readOnly ? '${c.name} (${l10n.plus_cal_read_only_badge})' : c.name,
+    ];
     final current = controller.uniCalendarId;
     final currentIndex = current == null
         ? 0
@@ -425,10 +495,18 @@ class _UniCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final options = writableGoogleCalendars(controller.calendars);
-    Calendar? selected;
-    for (final c in controller.calendars) {
-      if (c.id == controller.uniCalendarId) selected = c;
+    final options = timetableCalendarOptions(controller.calendars);
+    final selected = controller.uniCalendar;
+
+    // plus: the subtitle names the chosen calendar — "Weekly classes
+    // become recurring events in Herald" — or prompts for a pick.
+    final String subtitle;
+    if (selected == null) {
+      subtitle = l10n.plus_cal_pick_calendar;
+    } else if (selected.readOnly) {
+      subtitle = l10n.plus_cal_classes_readonly_in(selected.name);
+    } else {
+      subtitle = l10n.plus_cal_classes_in(selected.name);
     }
 
     return FuelCard(
@@ -438,6 +516,15 @@ class _UniCard extends StatelessWidget {
           FuelFieldLabel(l10n.plus_calendar_uni_label),
           Text(
             l10n.plus_calendar_uni_sub,
+            style: sheetBodyStyle(
+              context,
+              size: 12.5,
+              color: context.tokens.muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
             style: sheetBodyStyle(
               context,
               size: 12.5,
@@ -457,6 +544,28 @@ class _UniCard extends StatelessWidget {
               value: selected?.name ?? l10n.off,
               onTap: () => _pick(context),
             ),
+          // plus: read-only calendars are pickable for reading existing
+          // classes but can't receive new ones.
+          if (selected != null && selected.readOnly)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Icon(LucideIcons.eye, size: 14, color: context.tokens.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l10n.plus_cal_classes_readonly_in(selected.name),
+                      style: sheetBodyStyle(
+                        context,
+                        size: 12,
+                        color: context.tokens.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -471,6 +580,14 @@ class _TimetableRow extends StatelessWidget {
   const _TimetableRow({required this.controller});
 
   final CalendarController controller;
+
+  String _timetableSubtitle(BuildContext context, CalendarController c) {
+    final l10n = context.l10n;
+    final uni = c.uniCalendar;
+    if (uni == null) return l10n.plus_cal_pick_calendar;
+    if (uni.readOnly) return l10n.plus_cal_classes_readonly_in(uni.name);
+    return l10n.plus_cal_classes_in(uni.name);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -491,8 +608,9 @@ class _TimetableRow extends StatelessWidget {
               children: [
                 Text(l10n.plus_calendar_timetable, style: sheetOptionStyle(context)),
                 const SizedBox(height: 2),
+                // plus: name the chosen calendar instead of saying "Uni".
                 Text(
-                  l10n.plus_calendar_timetable_sub,
+                  _timetableSubtitle(context, controller),
                   style: sheetBodyStyle(
                     context,
                     size: 12.5,

@@ -2,10 +2,12 @@
 // on/off flag, permission tier, device calendars + selection, the Uni
 // calendar, cached events for the visible range and the class timetable.
 //
-// Selection semantics (documented choice): an EMPTY selectedCalendarIds
-// means "show everything" — listEvents is then called with no filter and
-// the settings multi-select renders every calendar checked. The user
-// narrows by unchecking; there is no "show none" state.
+// Selection semantics: [_showAllCalendars] (persisted) means "show
+// everything" — listEvents is then called with no filter and the
+// settings checklist renders every calendar checked. The first toggle
+// materializes the full id list so unchecking one keeps the rest;
+// unchecking the last one leaves an empty allowlist = show none.
+// Legacy installs without the flag migrate from "empty set = all".
 //
 // Persistence lives in LocalStore boxes plus_calendar_settings (one map)
 // and plus_class_schedules (per class id); both ride backup + folder sync.
@@ -18,6 +20,7 @@ import 'package:streak/features/calendar/data/calendar_day.dart';
 import 'package:streak/features/calendar/data/calendar_repository.dart';
 import 'package:streak/features/calendar/data/class_schedule.dart';
 import 'package:streak/features/calendar/data/device_calendar_repository.dart';
+import 'package:streak/features/calendar/data/timetable_discovery.dart';
 
 class CalendarController extends ChangeNotifier {
   CalendarController({CalendarRepository? repository})
@@ -30,7 +33,9 @@ class CalendarController extends ChangeNotifier {
   bool _enabled = false;
   CalendarPermissionStatus _permission = CalendarPermissionStatus.denied;
   List<Calendar> _calendars = const [];
+  bool _showAllCalendars = true;
   final Set<String> _selectedCalendarIds = {};
+  final Set<String> _hiddenTimetableKeys = {};
   String? _uniCalendarId;
   List<ClassSchedule> _classes = const [];
   List<Event> _events = const [];
@@ -39,17 +44,98 @@ class CalendarController extends ChangeNotifier {
   bool _eventsLoading = false;
   String? _eventsError;
 
+  // ---- timetable discovery cache -----------------------------------------
+  List<Event> _timetableEvents = const [];
+  DateTime? _timetableStart;
+  DateTime? _timetableEnd;
+  bool _timetableLoading = false;
+  String? _timetableError;
+
+  /// The uniCalendarId [_timetableEvents] was loaded for — the page
+  /// reloads when this differs from [uniCalendarId].
+  String? _timetableCalendarId;
+  String? get timetableCalendarId => _timetableCalendarId;
+
   // ---- state --------------------------------------------------------------
 
   bool get enabled => _enabled;
   CalendarPermissionStatus get permission => _permission;
   List<Calendar> get calendars => _calendars;
+  bool get showAllCalendars => _showAllCalendars;
   Set<String> get selectedCalendarIds => _selectedCalendarIds;
+  Set<String> get hiddenTimetableKeys => _hiddenTimetableKeys;
   String? get uniCalendarId => _uniCalendarId;
   List<ClassSchedule> get classes => _classes;
   List<Event> get events => _events;
   bool get eventsLoading => _eventsLoading;
   String? get eventsError => _eventsError;
+
+  /// The chosen timetable calendar, when it is among [calendars].
+  Calendar? get uniCalendar {
+    final id = _uniCalendarId;
+    if (id == null) return null;
+    for (final c in _calendars) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  // ---- timetable discovery -------------------------------------------------
+
+  List<Event> get timetableEvents => _timetableEvents;
+  DateTime? get timetableStart => _timetableStart;
+  DateTime? get timetableEnd => _timetableEnd;
+  bool get timetableLoading => _timetableLoading;
+  String? get timetableError => _timetableError;
+
+  /// Loads the timetable calendar's events for [timetableWindow] so the
+  /// timetable page can discover existing classes. Independent of the
+  /// "show events from" selection — the timetable calendar is always its
+  /// own source. [today] is injectable for tests.
+  Future<void> loadTimetable({DateTime? today}) async {
+    final id = _uniCalendarId;
+    _timetableCalendarId = id;
+    if (!_enabled ||
+        _permission != CalendarPermissionStatus.granted ||
+        id == null) {
+      _timetableEvents = const [];
+      _timetableStart = null;
+      _timetableEnd = null;
+      _timetableLoading = false;
+      _timetableError = null;
+      notifyListeners();
+      return;
+    }
+    final window =
+        timetableWindow(today: today ?? DateTime.now(), managed: _classes);
+    _timetableStart = window.start;
+    _timetableEnd = window.end;
+    _timetableLoading = true;
+    _timetableError = null;
+    notifyListeners();
+    try {
+      _timetableEvents = await _repository.listEvents(
+        window.start,
+        window.end,
+        calendarIds: [id],
+      );
+    } on CalendarException catch (e) {
+      _timetableEvents = const [];
+      _timetableError = e.kind.name;
+    }
+    _timetableLoading = false;
+    notifyListeners();
+  }
+
+  /// Hides/shows a discovered foreign timetable entry (managed classes
+  /// are never hidden — they are deleted instead).
+  void toggleHiddenTimetableKey(String key) {
+    if (!_hiddenTimetableKeys.remove(key)) {
+      _hiddenTimetableKeys.add(key);
+    }
+    notifyListeners();
+    unawaited(_persistSettings());
+  }
 
   /// Events overlapping local [day] — timed overlap the day window,
   /// all-day match their floating start date (see calendar_day.dart).
@@ -123,13 +209,21 @@ class CalendarController extends ChangeNotifier {
       notifyListeners();
     }
     await checkClassEvents();
+    await loadTimetable();
   }
 
   // ---- calendars ------------------------------------------------------------
 
-  /// Empty selection = all calendars (see file header). Changing the
-  /// selection reloads the cached range so the UI stays in sync.
+  /// Checkbox semantics: checked = shown. The first interaction after
+  /// "show all" materializes the full id list so unchecking one calendar
+  /// keeps the rest checked; unchecking the last one shows none.
   void toggleCalendar(String id) {
+    if (_showAllCalendars) {
+      _showAllCalendars = false;
+      _selectedCalendarIds
+        ..clear()
+        ..addAll(_calendars.map((c) => c.id));
+    }
     if (!_selectedCalendarIds.remove(id)) {
       _selectedCalendarIds.add(id);
     }
@@ -138,10 +232,21 @@ class CalendarController extends ChangeNotifier {
     unawaited(_reloadEvents());
   }
 
+  /// Picking the timetable calendar also ticks it in "Calendars to
+  /// show" (the user can untick it afterwards). Under "show all" it is
+  /// already ticked; under a custom filter it joins the allowlist — but
+  /// only when the id is a real listed calendar.
   Future<void> setUniCalendar(String? id) async {
     _uniCalendarId = id;
+    if (id != null &&
+        !_showAllCalendars &&
+        _calendars.any((c) => c.id == id)) {
+      _selectedCalendarIds.add(id);
+    }
     await _persistSettings();
     notifyListeners();
+    unawaited(_reloadEvents());
+    unawaited(loadTimetable());
   }
 
   // ---- events ---------------------------------------------------------------
@@ -159,6 +264,14 @@ class CalendarController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (!_showAllCalendars && _selectedCalendarIds.isEmpty) {
+      // Custom filter with nothing checked = show none.
+      _events = const [];
+      _eventsLoading = false;
+      _eventsError = null;
+      notifyListeners();
+      return;
+    }
     _eventsLoading = true;
     _eventsError = null;
     notifyListeners();
@@ -166,9 +279,7 @@ class CalendarController extends ChangeNotifier {
       _events = await _repository.listEvents(
         start,
         end,
-        calendarIds: _selectedCalendarIds.isEmpty
-            ? null
-            : _selectedCalendarIds.toList(),
+        calendarIds: _showAllCalendars ? null : _selectedCalendarIds.toList(),
       );
     } on CalendarException catch (e) {
       _events = const [];
@@ -373,6 +484,7 @@ class CalendarController extends ChangeNotifier {
   void reloadFromStore() {
     _loadPersisted();
     notifyListeners();
+    unawaited(loadTimetable());
   }
 
   // ---- persistence -----------------------------------------------------------
@@ -388,12 +500,25 @@ class CalendarController extends ChangeNotifier {
             const [])
           if (id is String) id,
       ]);
+    // plus: migration — installs without the flag keep the legacy rule
+    // "empty selection = show all".
+    _showAllCalendars = settings?['calendarShowAll'] as bool? ??
+        _selectedCalendarIds.isEmpty;
+    _hiddenTimetableKeys
+      ..clear()
+      ..addAll([
+        for (final key in (settings?['hiddenTimetableKeys'] as List?) ??
+            const [])
+          if (key is String) key,
+      ]);
     _classes = LocalStore.readClassSchedules();
   }
 
   Future<void> _persistSettings() => LocalStore.writeCalendarSettings({
         'enabled': _enabled,
+        'calendarShowAll': _showAllCalendars,
         'selectedCalendarIds': _selectedCalendarIds.toList(),
+        'hiddenTimetableKeys': _hiddenTimetableKeys.toList(),
         'uniCalendarId': _uniCalendarId,
         'updatedAt': DateTime.now().millisecondsSinceEpoch,
       });

@@ -204,10 +204,116 @@ void main() {
         wrapWithController(const TimetablePage(), controller),
       );
       expect(
-        find.textContaining('Pick a Uni calendar'),
+        find.textContaining('Pick the calendar that holds your classes'),
         findsOneWidget,
       );
       expect(find.text('No classes yet'), findsNothing);
+    });
+
+    // plus: discovered classes — the timetable reads the chosen calendar
+    // for its semester window and groups events into classes.
+    Future<CalendarController> timetableController(
+      WidgetTester tester,
+      FakeCalendarRepository repo,
+    ) async {
+      final controller = CalendarController(repository: repo);
+      await tester.runAsync(() async {
+        await controller.setEnabled(true);
+        await controller.setUniCalendar('uni');
+        await controller.loadTimetable(today: DateTime(2025, 6, 9));
+      });
+      return controller;
+    }
+
+    FakeCalendarRepository uniRepo({bool readOnly = false}) =>
+        FakeCalendarRepository(
+          calendars: [
+            makeCalendar(
+              id: 'uni',
+              name: 'Herald',
+              readOnly: readOnly,
+              accountName: 'me@gmail.com',
+              accountType: 'com.google',
+            ),
+          ],
+          events: [
+            FakeCalendarRepository.event(
+              eventId: 'series-1',
+              instanceId: 'series-1@1',
+              calendarId: 'uni',
+              title: 'Linear Algebra',
+              startDate: DateTime(2025, 6, 9, 9),
+              endDate: DateTime(2025, 6, 9, 10, 30),
+              isRecurring: true,
+              recurrenceRule: WeeklyRecurrence(
+                daysOfWeek: const [DayOfWeek.monday, DayOfWeek.wednesday],
+                end: UntilEnd(DateTime(2025, 12, 31)),
+              ),
+              location: 'LH-201',
+            ),
+          ],
+        );
+
+    testWidgets('shows a discovered recurring class and can hide it',
+        (tester) async {
+      final controller =
+          await timetableController(tester, uniRepo());
+      await pumpScreen(
+        tester,
+        wrapWithController(const TimetablePage(), controller),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Linear Algebra'), findsOneWidget);
+      expect(find.text('From your calendar'), findsOneWidget);
+      expect(find.text('LH-201'), findsOneWidget);
+      expect(find.text('Add class'), findsWidgets);
+
+      await tester.tap(find.text('Hide'));
+      await tester.pumpAndSettle();
+      expect(find.text('Linear Algebra'), findsNothing);
+      expect(find.textContaining('Hidden classes'), findsOneWidget);
+    });
+
+    testWidgets('read-only calendar shows a banner and no add button',
+        (tester) async {
+      final controller =
+          await timetableController(tester, uniRepo(readOnly: true));
+      await pumpScreen(
+        tester,
+        wrapWithController(const TimetablePage(), controller),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Linear Algebra'), findsOneWidget);
+      expect(
+        find.textContaining("can't be added"),
+        findsWidgets,
+      );
+      expect(find.text('Add class'), findsNothing);
+    });
+
+    testWidgets('empty state names the calendar, range and sync hint',
+        (tester) async {
+      final repo = FakeCalendarRepository(
+        calendars: [
+          makeCalendar(
+            id: 'uni',
+            name: 'Herald',
+            accountName: 'me@gmail.com',
+            accountType: 'com.google',
+          ),
+        ],
+      );
+      final controller = await timetableController(tester, repo);
+      await pumpScreen(
+        tester,
+        wrapWithController(const TimetablePage(), controller),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('No classes found in Herald'), findsOneWidget);
+      expect(find.textContaining('Sync on'), findsOneWidget);
     });
   });
 }
