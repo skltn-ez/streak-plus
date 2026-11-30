@@ -25,6 +25,15 @@ Finder navIcon(IconData icon) => find.descendant(
       matching: find.byIcon(icon),
     );
 
+// plus: the Today "+" FAB opens a New habit / New to-do sheet first —
+// these tests want the habit form, so pick "New habit" from it.
+Future<void> tapNewHabit(WidgetTester tester, Finder add) async {
+  await tester.tap(add);
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(InkWell, 'New habit'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   useEmptyStore();
 
@@ -152,13 +161,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final add = find.byIcon(LucideIcons.plus).first;
-    await tester.tap(add);
-    await tester.pumpAndSettle();
+    await tapNewHabit(tester, add);
     await tester.enterText(find.byType(TextField).first, 'Drink water');
     await tester.pump();
 
-    await tester.tap(add);
-    await tester.pumpAndSettle();
+    await tapNewHabit(tester, add);
     expect(find.byType(HabitFormPage, skipOffstage: false), findsOneWidget);
     expect(find.text('Drink water'), findsWidgets);
   });
@@ -174,8 +181,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final add = find.byIcon(LucideIcons.plus).first;
-    await tester.tap(add);
-    await tester.pumpAndSettle();
+    await tapNewHabit(tester, add);
     await tester.enterText(find.byType(TextField).first, 'Drink water');
     await tester.pump();
 
@@ -184,8 +190,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Read more');
     await tester.pump();
 
-    await tester.tap(add);
-    await tester.pumpAndSettle();
+    await tapNewHabit(tester, add);
     expect(find.text('Discard changes?'), findsNothing);
     expect(find.byType(HabitFormPage, skipOffstage: false), findsNWidgets(2));
     expect(find.text('Read more'), findsWidgets);
@@ -196,8 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Read more'), findsNothing);
 
-    await tester.tap(add);
-    await tester.pumpAndSettle();
+    await tapNewHabit(tester, add);
     expect(find.byType(HabitFormPage, skipOffstage: false), findsOneWidget);
     expect(find.text('Drink water'), findsWidgets);
   });
@@ -212,8 +216,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final add = find.byIcon(LucideIcons.plus).first;
-    await tester.tap(add);
-    await tester.pumpAndSettle();
+    await tapNewHabit(tester, add);
     await tester.enterText(find.byType(TextField).first, 'Drink water');
     await tester.pump();
 
@@ -232,8 +235,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(add);
-    await tester.pumpAndSettle();
+    await tapNewHabit(tester, add);
     expect(find.byType(NoteEditorPage), findsOneWidget);
     expect(find.text('my note'), findsWidgets);
     expect(find.byType(HabitFormPage, skipOffstage: false), findsOneWidget);
