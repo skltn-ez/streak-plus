@@ -98,8 +98,12 @@ dietitian", single weigh-ins are noise, and the JSON output contract.
 ## 5. Chat
 
 - Insights tab gains a **Coach** segment alongside the existing statistics
-  content, using the shared `SegmentPager` + `SegmentedSelector` pattern
-  (`// plus:` marks). All three app styles must render it.
+  content. All three statistics pages (classic `statistics_page.dart`,
+  `minimal_statistics_page.dart`, `express_statistics_page.dart`) get wrapped
+  in `SegmentPager` + `SegmentedSelector` with two segments — Stats and
+  Coach — exactly like `FuelPage`/`PlanPage` (`// plus:` marks on upstream
+  edits). Express's existing `ExpressTabs` overview/activity structure moves
+  inside the Stats segment unchanged.
 - Messages stored in Hive (`plus_coach_messages` box) and included in
   backup/folder sync like every other box; **no keys ever**.
 - Request: user message → append → build context → `POST
@@ -170,20 +174,55 @@ Coach may propose a **nutrition target change**. The app validates:
 
 ## 11. Files (lane ownership — disjoint)
 
+Hive boxes (all `// plus:`, registered in `local_store.dart` init /
+`_followMove` / both wipes / accessors, plus `backup_service.dart` and
+`folder_sync.dart` merge+remove):
+- `plus_coach_providers` — provider records (no keys) — **Lane N**
+- `plus_coach_settings` — singleton: coach name, personality, shareSpending,
+  disclosureAcceptedAt — **Lane N**
+- `plus_coach_messages` — chat history — **Lane U**
+- `plus_coach_reports` — briefing cache — **Lane U**
+
 - **Lane N** (network + providers): `lib/services/plus/coach_client.dart`,
   `lib/services/plus/secure_key_store.dart`, `lib/features/coach/data/coach_provider.dart`,
+  `lib/features/coach/data/coach_settings.dart`,
   `lib/features/coach/state/coach_providers_controller.dart`,
-  `lib/features/coach/pages/provider_settings_page.dart` (+ editor sheet),
-  settings entry point wiring, `local_store.dart` provider box, tests.
+  `lib/features/coach/pages/coach_settings_page.dart` (+ provider editor
+  sheet; all three app styles), rows in the Streak+ section of all three
+  `settings` pages, provider/settings box plumbing, tests.
 - **Lane X** (context + prompt + suggestions): `lib/features/coach/data/coach_context.dart`,
   `lib/features/coach/data/coach_suggestion.dart`,
-  `lib/features/coach/prompts/system_prompt_v1.dart`, context/suggestion tests.
+  `lib/features/coach/prompts/system_prompt_v1.dart`,
+  `lib/features/coach/data/coach_weight_trend.dart` (28-day slope helper),
+  context/suggestion tests. Pure — reads controllers passed in as arguments,
+  no Hive, no widgets.
 - **Lane U** (chat UI + surfaces): `lib/features/coach/pages/coach_chat_page.dart`,
+  `lib/features/coach/data/coach_message.dart`,
+  `lib/features/coach/data/coach_report.dart`,
+  `lib/features/coach/state/coach_chat_controller.dart`,
   `lib/features/coach/widgets/` (message bubble, confirm card, briefing card,
-  coach sheet), Insights Coach segment wiring, Today briefing card, ✨ header
-  buttons, `plus_coach_messages`/`plus_coach_reports` boxes + backup/sync,
-  widget tests.
+  coach sheet), Insights Coach segment wiring (3 statistics pages),
+  Today briefing card, ✨ header buttons, messages/reports box plumbing,
+  `CoachController` registration in `main.dart` +
+  `test/support/app_harness.dart`, widget tests.
 
-Shared (orchestrator): `lib/l10n/app_en.arb` `plus_coach_*` keys,
-`local_store.dart` registration conflicts resolved at integration,
-`main.dart` provider registration, ROADMAP/report.
+Shared (orchestrator): `lib/l10n/app_en.arb` `plus_coach_*` keys (done),
+ROADMAP/report, final integration fixes.
+
+Key facts for implementers (from exploration):
+- Habit `completions` keys are `'DD-MM-YYYY'` (`core/extensions/date_extensions.dart`),
+  NOT fuel's `'YYYY-MM-DD'` — convert before comparing.
+- Complete-day mark = row presence in `NutritionController.logDays`
+  (`isDayComplete(localDate)`); averages via `completeDayAverages(days: 7)`.
+- Weight: `FuelController.average7d`, `dailyWeights`, `chartSeries`; no
+  slope helper exists — Lane X adds a pure least-squares one.
+- Wallet: `spentForMonth`, `leftForMonth`, `monthlyBudget`,
+  `categoryTotalsForMonth(monthKey)` on `WalletController`.
+- Settings has three style pages; the Streak+ section already exists in each
+  (`// plus:`) — add the coach row there.
+- Style-agnostic kit: reuse `FuelCard`/`FuelButton`/`showFuelSheet`/
+  `FuelSheetScaffold` (`features/fuel/widgets/fuel_kit.dart`) or the
+  express/minimal/classic primitives directly.
+- Provider registration: `main.dart` `_run()` MultiProvider +
+  `test/support/app_harness.dart` `pumpScreen`.
+- `ACCESS_NETWORK_STATE` stays removed; only INTERNET was added.
