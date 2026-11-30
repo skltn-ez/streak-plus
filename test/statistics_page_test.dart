@@ -36,7 +36,8 @@ void main() {
     await _seedTwo(tester);
     await pumpScreen(tester, const StatisticsPage());
 
-    expect(find.text('Statistics'), findsOneWidget);
+    // plus: the tab is titled "Insights" since phase 4.
+    expect(find.text('Insights'), findsOneWidget);
     expect(find.byType(YearHeatmap), findsOneWidget);
     expect(find.text('Completions'), findsOneWidget);
     expect(find.text('Best streak'), findsOneWidget);
@@ -51,7 +52,17 @@ void main() {
     await _seedTwo(tester);
     await pumpScreen(tester, const StatisticsPage());
 
-    await scrollToEnd(tester);
+    // plus: scrollUntilVisible — the donut sits just above the fold at
+    // max scroll, outside the ListView's build cache.
+    await tester.scrollUntilVisible(
+      find.byType(HabitDonut),
+      300,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable &&
+            widget.axisDirection == AxisDirection.down,
+      ),
+    );
     expect(find.byType(HabitDonut), findsOneWidget);
   });
 
@@ -60,7 +71,8 @@ void main() {
     await _seedTwo(tester);
     await pumpScreen(tester, const StatisticsPage(), minimal: true);
 
-    expect(find.text('Statistics'), findsOneWidget);
+    // plus: the tab is titled "Insights" since phase 4.
+    expect(find.text('Insights'), findsOneWidget);
     expect(find.byType(YearHeatmap), findsOneWidget);
     await scrollToEnd(tester);
     expect(find.byType(HabitDonut), findsNothing);
