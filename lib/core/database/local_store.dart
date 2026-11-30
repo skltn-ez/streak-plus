@@ -25,6 +25,9 @@ import 'package:streak/features/fuel/data/weight_entry.dart';
 import 'package:streak/features/wallet/data/wallet_category.dart';
 import 'package:streak/features/wallet/data/wallet_settings.dart';
 import 'package:streak/features/wallet/data/wallet_transaction.dart';
+// plus: phase 4 coach
+import 'package:streak/features/coach/data/coach_provider.dart';
+import 'package:streak/features/coach/data/coach_settings.dart';
 
 class LocalStore {
   const LocalStore._();
@@ -49,6 +52,9 @@ class LocalStore {
   static const _plusWalletTxnsBox = 'plus_wallet_txns';
   static const _plusWalletCatPrefsBox = 'plus_wallet_cat_prefs';
   static const _plusWalletSettingsBox = 'plus_wallet_settings';
+  // plus: phase 4 coach boxes (Lane U adds plus_coach_messages/reports)
+  static const _plusCoachProvidersBox = 'plus_coach_providers';
+  static const _plusCoachSettingsBox = 'plus_coach_settings';
   static const _plusProfileKey = 'profile';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
@@ -78,6 +84,9 @@ class LocalStore {
   static late Box _plusWalletTxns;
   static late Box _plusWalletCatPrefs;
   static late Box _plusWalletSettings;
+  // plus: phase 4 coach boxes
+  static late Box _plusCoachProviders;
+  static late Box _plusCoachSettings;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -251,6 +260,9 @@ class LocalStore {
     _plusWalletTxns = await Hive.openBox(_plusWalletTxnsBox);
     _plusWalletCatPrefs = await Hive.openBox(_plusWalletCatPrefsBox);
     _plusWalletSettings = await Hive.openBox(_plusWalletSettingsBox);
+    // plus: phase 4 coach boxes
+    _plusCoachProviders = await Hive.openBox(_plusCoachProvidersBox);
+    _plusCoachSettings = await Hive.openBox(_plusCoachSettingsBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
   }
@@ -278,6 +290,9 @@ class LocalStore {
       _plusWalletTxns,
       _plusWalletCatPrefs,
       _plusWalletSettings,
+      // plus: phase 4 coach boxes
+      _plusCoachProviders,
+      _plusCoachSettings,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -789,6 +804,80 @@ class LocalStore {
     await _removed([walletSettingsRecordId]);
   }
 
+  // plus: phase 4 coach — provider records (API keys never touch Hive;
+  // they live in SecureKeyStore) and the single coach settings row.
+  // Same contract: tolerant readers, _touch on writes, _removed on
+  // deletes so folder sync sees every change.
+
+  static List<CoachProvider> readCoachProviders() {
+    final result = <CoachProvider>[];
+    for (final raw in _plusCoachProviders.values) {
+      try {
+        result.add(CoachProvider.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable coach provider: $e');
+      }
+    }
+    return result;
+  }
+
+  static CoachProvider? coachProvider(String id) {
+    try {
+      final raw = _plusCoachProviders.get(id);
+      return raw is Map
+          ? CoachProvider.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeCoachProvider(CoachProvider provider) async {
+    await _plusCoachProviders.put(provider.id, provider.toMap());
+    await _touch([provider.id]);
+  }
+
+  static Future<void> writeCoachProviders(
+      Iterable<CoachProvider> providers) async {
+    await _plusCoachProviders
+        .putAll({for (final p in providers) p.id: p.toMap()});
+    await _touch(providers.map((p) => p.id));
+  }
+
+  static Future<void> removeCoachProvider(String id) async {
+    await _plusCoachProviders.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeCoachProviders(Iterable<String> ids) async {
+    await _plusCoachProviders.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  // The settings record is a singleton keyed coachSettingsRecordId —
+  // synced last-writer-wins by updatedAt like wallet_settings.
+  static CoachSettings? readCoachSettings() {
+    try {
+      final raw = _plusCoachSettings.get(coachSettingsRecordId);
+      return raw is Map
+          ? CoachSettings.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (e) {
+      debugPrint('Skipped an unreadable coach settings: $e');
+      return null;
+    }
+  }
+
+  static Future<void> writeCoachSettings(CoachSettings settings) async {
+    await _plusCoachSettings.put(coachSettingsRecordId, settings.toMap());
+    await _touch([coachSettingsRecordId]);
+  }
+
+  static Future<void> removeCoachSettings() async {
+    await _plusCoachSettings.delete(coachSettingsRecordId);
+    await _removed([coachSettingsRecordId]);
+  }
+
   static List<FocusSession> readFocusSessions() {
     final result = <FocusSession>[];
     for (final raw in _focus.values) {
@@ -1021,6 +1110,9 @@ class LocalStore {
     await _plusWalletTxns.clear();
     await _plusWalletCatPrefs.clear();
     await _plusWalletSettings.clear();
+    // plus: phase 4 coach boxes
+    await _plusCoachProviders.clear();
+    await _plusCoachSettings.clear();
     await _categories.clear();
   }
 
@@ -1043,6 +1135,9 @@ class LocalStore {
     await _plusWalletTxns.clear();
     await _plusWalletCatPrefs.clear();
     await _plusWalletSettings.clear();
+    // plus: phase 4 coach boxes
+    await _plusCoachProviders.clear();
+    await _plusCoachSettings.clear();
     await _categories.clear();
     await _settings.clear();
     _changes = null;

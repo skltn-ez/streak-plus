@@ -1,0 +1,711 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
+import 'package:streak/app/theme/app_tokens.dart';
+import 'package:streak/core/express/express_page.dart';
+import 'package:streak/core/express/express_switch.dart';
+import 'package:streak/core/extensions/inset_extensions.dart';
+import 'package:streak/core/i18n/l10n.dart';
+import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/widgets/app_confirm_dialog.dart';
+import 'package:streak/core/widgets/app_text_field.dart';
+import 'package:streak/core/widgets/section_label.dart';
+import 'package:streak/core/widgets/sheet_type.dart';
+import 'package:streak/features/coach/data/coach_provider.dart';
+import 'package:streak/features/coach/data/coach_settings.dart';
+import 'package:streak/features/coach/state/coach_providers_controller.dart';
+import 'package:streak/features/fuel/widgets/fuel_kit.dart';
+import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
+import 'package:streak/features/settings/state/settings_controller.dart';
+import 'package:streak/services/plus/coach_client.dart';
+
+/// AI-coach settings (Streak+ phase 4, docs/plus/phase-coach.md §1/§2):
+/// coach name, personality, the opt-in spending toggle and the provider
+/// list (add / edit / activate / test / delete).
+///
+/// Renders in all three app styles — the page shell branches on
+/// [SettingsController] while the body reuses the style-agnostic
+/// [FuelCard]/[AppTextField]/[FuelButton] kit like the Wallet pages do.
+/// Chat history UI is Lane U's; there is intentionally no History section
+/// here yet.
+class CoachSettingsPage extends StatelessWidget {
+  const CoachSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Rebuilds when the app style flips; the view watches it again anyway.
+    context.watch<SettingsController>();
+
+    // The controller is registered app-wide at integration time; when it
+    // is absent (e.g. an isolated widget test) the page still works by
+    // owning a local instance — LocalStore is the shared source of truth.
+    final provided = context.read<CoachProvidersController?>() != null;
+    final child = const _CoachSettingsView();
+    if (provided) return child;
+    return ChangeNotifierProvider(
+      create: (_) => CoachProvidersController(),
+      child: child,
+    );
+  }
+}
+
+class _CoachSettingsView extends StatelessWidget {
+  const _CoachSettingsView();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final settings = context.watch<SettingsController>();
+
+    if (settings.isExpressStyle) {
+      return ExpressScaffold(
+        title: l10n.plus_coach_settings_title,
+        subtitle: l10n.plus_coach_settings_sub,
+        children: _sections(context),
+      );
+    }
+    if (settings.isMinimalStyle) {
+      return MinimalPage(
+        title: l10n.plus_coach_settings_title,
+        subtitle: l10n.plus_coach_settings_sub,
+        children: _sections(context),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.plus_coach_settings_title)),
+      body: ListView(
+        padding: context.pagePadding(16, 8, 16, 40),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+            child: Text(
+              l10n.plus_coach_settings_sub,
+              style: sheetBodyStyle(context, color: context.tokens.muted),
+            ),
+          ),
+          ..._sections(context),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _sections(BuildContext context) => [
+        const _CoachProfileCard(),
+        const SizedBox(height: 18),
+        SectionLabel(context.l10n.plus_coach_providers),
+        const SizedBox(height: 8),
+        const _ProvidersSection(),
+      ];
+}
+
+// ---------------------------------------------------------------------------
+// Coach profile card: name, personality, share-spending toggle
+// ---------------------------------------------------------------------------
+
+class _CoachProfileCard extends StatefulWidget {
+  const _CoachProfileCard();
+
+  @override
+  State<_CoachProfileCard> createState() => _CoachProfileCardState();
+}
+
+class _CoachProfileCardState extends State<_CoachProfileCard> {
+  late final TextEditingController _name;
+  late final TextEditingController _persona;
+  String? _personaError;
+
+  CoachProvidersController get _controller =>
+      context.read<CoachProvidersController>();
+
+  @override
+  void initState() {
+    super.initState();
+    final settings = context.read<CoachProvidersController>().coachSettings;
+    _name = TextEditingController(text: settings.coachName);
+    _persona = TextEditingController(text: settings.personality);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _persona.dispose();
+    super.dispose();
+  }
+
+  void _savePersona(String value) {
+    if (value.length > maxCoachPersonalityLength) {
+      setState(() => _personaError = context.l10n.plus_coach_personality_too_long);
+      return;
+    }
+    if (_personaError != null) setState(() => _personaError = null);
+    unawaited(
+      _controller.saveCoachSettings(personality: value),
+    );
+  }
+
+  Widget _switch({required bool value, required ValueChanged<bool> onChanged}) {
+    if (context.watch<SettingsController>().isExpressStyle) {
+      return ExpressSwitch(value: value, onChanged: onChanged);
+    }
+    return Switch(value: value, onChanged: onChanged);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final share =
+        context.watch<CoachProvidersController>().coachSettings.shareSpendingWithCoach;
+
+    return FuelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FuelFieldLabel(l10n.plus_coach_name),
+          AppTextField(
+            controller: _name,
+            hint: l10n.plus_coach_name_hint,
+            onChanged: (v) =>
+                unawaited(_controller.updateCoachName(v)),
+          ),
+          const SizedBox(height: 14),
+          FuelFieldLabel(l10n.plus_coach_personality),
+          AppTextField(
+            controller: _persona,
+            hint: l10n.plus_coach_personality_hint,
+            maxLines: 3,
+            onChanged: _savePersona,
+          ),
+          if (_personaError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _personaError!,
+              style: sheetBodyStyle(context, color: context.tokens.danger),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l10n.plus_coach_share_spending, style: sheetOptionStyle(context)),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.plus_coach_share_spending_sub,
+                      style: sheetBodyStyle(
+                        context,
+                        size: 12.5,
+                        color: context.tokens.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _switch(
+                value: share,
+                onChanged: (v) =>
+                    unawaited(_controller.setShareSpending(v)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Providers section
+// ---------------------------------------------------------------------------
+
+class _ProvidersSection extends StatelessWidget {
+  const _ProvidersSection();
+
+  Future<void> _openEditor(BuildContext context, [CoachProvider? provider]) async {
+    final saved = await showFuelSheet<bool>(
+      context,
+      _ProviderSheet(provider: provider),
+    );
+    if (saved == true && context.mounted) {
+      AppSnackbar.success(context, context.l10n.plus_coach_provider_saved);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final controller = context.watch<CoachProvidersController>();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (controller.providers.isEmpty)
+          FuelCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(LucideIcons.bot, size: 20, color: context.tokens.muted),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.plus_coach_no_provider,
+                            style: sheetOptionStyle(context),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n.plus_coach_no_provider_sub,
+                            style: sheetBodyStyle(
+                              context,
+                              size: 12.5,
+                              color: context.tokens.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else
+          for (final provider in controller.providers) ...[
+            _ProviderCard(
+              provider: provider,
+              onEdit: () => _openEditor(context, provider),
+            ),
+            const SizedBox(height: 10),
+          ],
+        FuelButton(
+          label: l10n.plus_coach_add_provider,
+          icon: LucideIcons.plus,
+          tonal: true,
+          onPressed: () => _openEditor(context),
+        ),
+      ],
+    );
+  }
+}
+
+/// l10n text for a [CoachErrorKind] (test-connection result + save errors).
+String coachErrorText(
+  AppLocalizations l10n,
+  CoachErrorKind kind, {
+  int? statusCode,
+}) =>
+    switch (kind) {
+      CoachErrorKind.unreachable => l10n.plus_coach_err_unreachable,
+      CoachErrorKind.offline => l10n.plus_coach_err_offline,
+      CoachErrorKind.keyRejected => l10n.plus_coach_err_key_rejected,
+      CoachErrorKind.badUrl => l10n.plus_coach_err_bad_url,
+      CoachErrorKind.rateLimited => l10n.plus_coach_err_rate_limited,
+      CoachErrorKind.timeout => l10n.plus_coach_err_timeout,
+      CoachErrorKind.generic =>
+        l10n.plus_coach_err_generic('${statusCode ?? 'error'}'),
+    };
+
+/// l10n text for a [CoachProviderError] validation result.
+String coachProviderErrorText(
+  AppLocalizations l10n,
+  CoachProviderError error,
+) =>
+    switch (error) {
+      CoachProviderError.nameRequired => l10n.plus_coach_err_name_required,
+      CoachProviderError.modelRequired => l10n.plus_coach_err_model_required,
+      CoachProviderError.badUrl => l10n.plus_coach_err_bad_url,
+      CoachProviderError.httpsOnly => l10n.plus_coach_err_https_only,
+    };
+
+class _ProviderCard extends StatefulWidget {
+  const _ProviderCard({required this.provider, required this.onEdit});
+
+  final CoachProvider provider;
+  final VoidCallback onEdit;
+
+  @override
+  State<_ProviderCard> createState() => _ProviderCardState();
+}
+
+class _ProviderCardState extends State<_ProviderCard> {
+  bool _testing = false;
+  bool? _testOk;
+  CoachErrorKind? _testError;
+  int? _testStatus;
+
+  CoachProvidersController get _controller =>
+      context.read<CoachProvidersController>();
+
+  Future<void> _test() async {
+    if (_testing) return;
+    setState(() {
+      _testing = true;
+      _testOk = null;
+      _testError = null;
+      _testStatus = null;
+    });
+    final provider = widget.provider;
+    try {
+      final client = await _controller.clientFor(provider);
+      if (client == null) {
+        // Record exists but its secure key does not — config problem.
+        if (mounted) {
+          setState(() {
+            _testing = false;
+            _testOk = false;
+            _testError = CoachErrorKind.keyRejected;
+          });
+        }
+        return;
+      }
+      await client.testConnection();
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _testOk = true;
+        });
+      }
+    } on CoachException catch (e) {
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _testOk = false;
+          _testError = e.kind;
+          _testStatus = e.statusCode;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _testOk = false;
+          _testError = CoachErrorKind.generic;
+        });
+      }
+    }
+  }
+
+  Future<void> _setActive() async {
+    await _controller.setActiveProvider(widget.provider.id);
+  }
+
+  Future<void> _delete() async {
+    final l10n = context.l10n;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: l10n.plus_coach,
+      message: l10n.plus_coach_provider_delete_confirm,
+      confirmLabel: l10n.delete,
+      icon: LucideIcons.trash2,
+    );
+    if (confirmed != true || !mounted) return;
+    await _controller.deleteProvider(widget.provider.id);
+    if (mounted) {
+      AppSnackbar.success(context, l10n.plus_coach_provider_deleted);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final provider = widget.provider;
+
+    return FuelCard(
+      onTap: widget.onEdit,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.bot, size: 20, color: context.colors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            provider.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sheetOptionStyle(context),
+                          ),
+                        ),
+                        if (provider.isActive) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.colors.primary
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              l10n.plus_coach_provider_active,
+                              style: sheetLabelStyle(
+                                context,
+                                size: 11,
+                                color: context.colors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${provider.model} · ${provider.baseUrl}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sheetBodyStyle(
+                        context,
+                        size: 12,
+                        color: tokens.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (!provider.isActive)
+                TextButton(
+                  onPressed: _setActive,
+                  child: Text(l10n.plus_coach_provider_set_active),
+                ),
+              TextButton(
+                onPressed: _testing ? null : _test,
+                child: Text(
+                  _testing ? l10n.plus_coach_testing : l10n.plus_coach_test_connection,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: l10n.delete,
+                icon: Icon(LucideIcons.trash2, size: 17, color: tokens.muted),
+                visualDensity: VisualDensity.compact,
+                onPressed: _delete,
+              ),
+            ],
+          ),
+          if (_testOk == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                l10n.plus_coach_test_ok,
+                style: sheetBodyStyle(context, size: 12.5, color: tokens.success),
+              ),
+            )
+          else if (_testOk == false && _testError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                coachErrorText(l10n, _testError!, statusCode: _testStatus),
+                style: sheetBodyStyle(context, size: 12.5, color: tokens.danger),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Provider editor sheet
+// ---------------------------------------------------------------------------
+
+class _ProviderSheet extends StatefulWidget {
+  const _ProviderSheet({this.provider});
+
+  /// Null → add mode; non-null → edit (blank API key keeps the stored one).
+  final CoachProvider? provider;
+
+  @override
+  State<_ProviderSheet> createState() => _ProviderSheetState();
+}
+
+class _ProviderSheetState extends State<_ProviderSheet> {
+  late final TextEditingController _name;
+  late final TextEditingController _baseUrl;
+  late final TextEditingController _model;
+  late final TextEditingController _apiKey;
+  String? _error;
+  bool _saving = false;
+
+  CoachProvidersController get _controller =>
+      context.read<CoachProvidersController>();
+
+  @override
+  void initState() {
+    super.initState();
+    final provider = widget.provider;
+    _name = TextEditingController(text: provider?.name ?? '');
+    _baseUrl = TextEditingController(text: provider?.baseUrl ?? '');
+    _model = TextEditingController(text: provider?.model ?? '');
+    _apiKey = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _baseUrl.dispose();
+    _model.dispose();
+    _apiKey.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final l10n = context.l10n;
+    final name = _name.text;
+    final baseUrl = _baseUrl.text;
+    final model = _model.text;
+    final key = _apiKey.text.trim();
+
+    final invalid = validateCoachProvider(
+      name: name,
+      baseUrl: baseUrl,
+      model: model,
+    );
+    if (invalid != null) {
+      setState(() => _error = coachProviderErrorText(l10n, invalid));
+      return;
+    }
+    final editing = widget.provider;
+    if (editing == null && key.isEmpty) {
+      setState(() => _error = l10n.plus_coach_err_key_required);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _saving = true;
+    });
+    try {
+      if (editing == null) {
+        await _controller.addProvider(
+          name: name,
+          baseUrl: baseUrl,
+          model: model,
+          apiKey: key,
+        );
+      } else {
+        await _controller.updateProvider(
+          editing.id,
+          name: name,
+          baseUrl: baseUrl,
+          model: model,
+          apiKey: key.isEmpty ? null : key,
+        );
+      }
+    } on ArgumentError {
+      if (!mounted) return;
+      setState(() {
+        _error = l10n.plus_coach_err_generic('invalid');
+        _saving = false;
+      });
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final editing = widget.provider != null;
+
+    return FuelSheetScaffold(
+      title: editing ? l10n.plus_coach_edit_provider : l10n.plus_coach_add_provider,
+      icon: LucideIcons.bot,
+      saveLabel: l10n.save,
+      onSave: _save,
+      children: [
+        FuelFieldLabel(l10n.plus_coach_provider_name),
+        AppTextField(
+          controller: _name,
+          hint: l10n.plus_coach_provider_name,
+        ),
+        const SizedBox(height: 14),
+        FuelFieldLabel(l10n.plus_coach_provider_base_url),
+        AppTextField(
+          controller: _baseUrl,
+          hint: l10n.plus_coach_provider_base_url_hint,
+          keyboardType: TextInputType.url,
+        ),
+        const SizedBox(height: 14),
+        FuelFieldLabel(l10n.plus_coach_provider_model),
+        AppTextField(
+          controller: _model,
+          hint: l10n.plus_coach_provider_model,
+        ),
+        const SizedBox(height: 14),
+        FuelFieldLabel(l10n.plus_coach_provider_api_key),
+        _ApiKeyField(controller: _apiKey),
+        const SizedBox(height: 6),
+        Text(
+          l10n.plus_coach_provider_api_key_hint,
+          style: sheetBodyStyle(context, size: 12, color: context.tokens.muted),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _error!,
+            style: sheetBodyStyle(context, color: context.tokens.danger),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Obscured text field matching [AppTextField]'s styling — AppTextField
+/// has no `obscureText` option and API keys should not be shoulder-read.
+class _ApiKeyField extends StatelessWidget {
+  const _ApiKeyField({required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: BorderSide.none,
+    );
+    return TextField(
+      controller: controller,
+      obscureText: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      style: TextStyle(color: context.colors.onSurface, fontSize: 16),
+      decoration: InputDecoration(
+        hintText: context.l10n.plus_coach_provider_api_key,
+        hintStyle: TextStyle(color: context.tokens.muted, fontSize: 16),
+        filled: true,
+        fillColor: context.colors.surfaceContainerHighest,
+        border: border,
+        enabledBorder: border,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: context.colors.primary, width: 1.6),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      ),
+    );
+  }
+}

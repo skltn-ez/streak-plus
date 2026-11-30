@@ -9,6 +9,9 @@ import 'package:streak/services/backup_service.dart';
 import 'package:streak/services/notification_service.dart';
 // plus: phase 3 wallet
 import 'package:streak/features/wallet/data/wallet_settings.dart';
+// plus: phase 4 coach
+import 'package:streak/features/coach/data/coach_settings.dart';
+import 'package:streak/services/plus/secure_key_store.dart';
 
 class FolderSync {
   const FolderSync._();
@@ -224,6 +227,19 @@ class FolderSync {
         }
       }
     }
+    // plus: phase 4 coach — provider records merge per-id like todos;
+    // the settings singleton merges last-writer-wins by updatedAt (same
+    // rule as wallet_settings/plus_profile above).
+    brought += await _records(data.coachProviders, stamps, (p) => p.id,
+        LocalStore.coachProvider, (p) => p.toMap(), LocalStore.writeCoachProvider);
+    final theirCoach = data.coachSettings;
+    if (theirCoach != null) {
+      final ours = LocalStore.readCoachSettings();
+      if (ours == null || theirCoach.updatedAt > ours.updatedAt) {
+        await LocalStore.writeCoachSettings(theirCoach);
+        brought++;
+      }
+    }
     final theirProfile = data.plusProfile;
     if (theirProfile != null) {
       final ourProfile = LocalStore.readPlusProfile();
@@ -338,6 +354,23 @@ class FolderSync {
     if (id == walletSettingsRecordId &&
         LocalStore.readWalletSettings() != null) {
       await LocalStore.removeWalletSettings();
+      return true;
+    }
+    // plus: phase 4 coach — deleting a synced provider also drops its
+    // secure-store key (best effort: the plugin may be unavailable in
+    // tests/desktop, and a missing key only breaks that provider).
+    if (LocalStore.coachProvider(id) != null) {
+      await LocalStore.removeCoachProvider(id);
+      try {
+        await const SecureKeyStore().deleteKey(id);
+      } catch (e) {
+        debugPrint('Could not delete the coach key of $id: $e');
+      }
+      return true;
+    }
+    if (id == coachSettingsRecordId &&
+        LocalStore.readCoachSettings() != null) {
+      await LocalStore.removeCoachSettings();
       return true;
     }
     return false;
