@@ -344,6 +344,60 @@ void main() {
       expect(after, greaterThan(screenBottom - 500));
       expect(after, lessThan(screenBottom - 300));
     });
+
+    // plus: composer pill — a single-line rounded pill (~52px) with the
+    // send button inside on the right; it grows only as the text wraps,
+    // up to 5 lines, then scrolls internally.
+    testWidgets('composer is a pill with send inside', (tester) async {
+      await tester.runAsync(_seedCoachProvider);
+      await pumpScreen(tester, const Scaffold(body: CoachChatPage()));
+
+      Finder pill() => find.ancestor(
+            of: find.byType(TextField),
+            matching: find.byWidgetPredicate((w) {
+              if (w is! Container) return false;
+              final d = w.decoration;
+              return d is BoxDecoration && d.borderRadius != null;
+            }),
+          );
+
+      expect(pill(), findsOneWidget);
+      expect(
+        find.descendant(
+          of: pill(),
+          matching: find.widgetWithIcon(IconButton, LucideIcons.send),
+        ),
+        findsOneWidget,
+      );
+
+      final single = tester.getSize(pill()).height;
+      expect(single, greaterThanOrEqualTo(48));
+      expect(single, lessThanOrEqualTo(60));
+
+      // Wrapped text grows the pill…
+      await tester.enterText(
+        find.byType(TextField),
+        'one\ntwo\nthree\nfour',
+      );
+      await tester.pump();
+      final grown = tester.getSize(pill()).height;
+      expect(grown, greaterThan(single));
+
+      // …but it stops at 5 lines and scrolls internally instead.
+      await tester.enterText(
+        find.byType(TextField),
+        List.filled(12, 'line').join('\n'),
+      );
+      await tester.pump();
+      final capped = tester.getSize(pill()).height;
+      expect(capped, lessThan(200));
+      await tester.enterText(
+        find.byType(TextField),
+        List.filled(30, 'line').join('\n'),
+      );
+      await tester.pump();
+      expect(tester.getSize(pill()).height, capped);
+    });
   });
 
   // plus: phase 4 follow-up — the coach lives only in Insights → Coach;

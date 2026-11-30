@@ -6,7 +6,6 @@ import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/utils/responsive.dart';
-import 'package:streak/core/widgets/app_text_field.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/pages/coach_settings_page.dart';
@@ -415,42 +414,71 @@ class _Composer extends StatelessWidget {
           top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
         ),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: AppTextField(
-              controller: controller,
-              focusNode: focusNode,
-              hint: hint,
-              // plus: single line that grows to ~5 lines before scrolling.
-              maxLines: 5,
-            ),
-          ),
-          const SizedBox(width: 8),
-          sending
-              ? IconButton.filled(
-                  onPressed: onStop,
-                  icon: const Icon(LucideIcons.square, size: 16),
-                  tooltip: l10n.plus_coach_stop,
-                  style: IconButton.styleFrom(
-                    backgroundColor: scheme.primary,
-                    foregroundColor: scheme.onPrimary,
+      // plus: a single-line rounded pill (~52px) that grows only as the
+      // text wraps, up to 5 lines, then scrolls inside; the send/stop
+      // button lives inside the pill on the right.
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(26),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                // plus: single line that grows to ~5 lines before scrolling.
+                minLines: 1,
+                maxLines: 5,
+                style: TextStyle(color: scheme.onSurface, fontSize: 16),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: TextStyle(
+                    color: context.tokens.muted,
+                    fontSize: 16,
                   ),
-                )
-              : IconButton.filled(
-                  onPressed: canSend ? onSend : null,
-                  icon: const Icon(LucideIcons.send, size: 18),
-                  tooltip: l10n.plus_coach_send,
-                  style: IconButton.styleFrom(
-                    backgroundColor: scheme.primary,
-                    foregroundColor: scheme.onPrimary,
-                    disabledBackgroundColor:
-                        scheme.surfaceContainerHighest,
-                    disabledForegroundColor: context.tokens.muted,
+                  filled: false,
+                  isDense: true,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 15,
                   ),
                 ),
-        ],
+              ),
+            ),
+            sending
+                ? IconButton.filled(
+                    onPressed: onStop,
+                    icon: const Icon(LucideIcons.square, size: 16),
+                    tooltip: l10n.plus_coach_stop,
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.primary,
+                      foregroundColor: scheme.onPrimary,
+                      padding: const EdgeInsets.all(10),
+                      minimumSize: const Size(0, 0),
+                    ),
+                  )
+                : IconButton.filled(
+                    onPressed: canSend ? onSend : null,
+                    icon: const Icon(LucideIcons.send, size: 18),
+                    tooltip: l10n.plus_coach_send,
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.primary,
+                      foregroundColor: scheme.onPrimary,
+                      disabledBackgroundColor: scheme.surface,
+                      disabledForegroundColor: context.tokens.muted,
+                      padding: const EdgeInsets.all(10),
+                      minimumSize: const Size(0, 0),
+                    ),
+                  ),
+          ],
+        ),
       ),
     );
   }
