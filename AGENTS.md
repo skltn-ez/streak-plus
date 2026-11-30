@@ -25,6 +25,18 @@ does and adds fitness, nutrition, an AI coach and a personal inbox.
 - App id is `com.sira.streakplus` (installs beside the original Streak). The Kotlin
   `namespace`/package stays `com.streak.app` — do not rename it.
 
+## Device install
+- After `flutter analyze` + `flutter test` are green and the release APK is built, install it
+  on the owner's phone:
+  - `adb devices` → pick the physical phone (never `emulator-*`), then
+    `adb -s <phone-serial> install -r build\app\outputs\flutter-apk\app-arm64-v8a-release.apk`
+- Only `install -r`. NEVER run `adb uninstall`, `pm clear`, or any command that removes app
+  data — not even if install fails with a signature mismatch.
+- Never install an APK from a red build.
+- If the phone is unreachable or the install fails, log the exact error in the phase report
+  and continue; do not retry in a loop.
+- Mention the install result (success / error) in every phase report.
+
 ## Fork discipline (keeps upstream merges painless)
 - New features live in their own folders: `lib/features/<feature>/{data,state,pages,widgets}`,
   new services in `lib/services/plus/`, tests in `test/plus/`.
