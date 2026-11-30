@@ -29,6 +29,7 @@ import 'package:streak/features/statistics/widgets/stat_gauge.dart';
 import 'package:streak/features/statistics/widgets/period_totals.dart';
 import 'package:streak/features/statistics/widgets/stat_kit.dart';
 import 'package:streak/features/statistics/widgets/stat_line_charts.dart';
+import 'package:streak/features/statistics/widgets/wallet_insights.dart'; // plus: phase-3 wallet section
 import 'package:streak/features/statistics/widgets/year_heatmap.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/extensions/color_extensions.dart';
@@ -326,6 +327,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
               StatReveal(
                 child: _SecondaryStats(stats: stats, accent: accent),
               ),
+              // plus: phase-3 wallet section (spec §5) — appended after
+              // the habit stats; the page has no segment control.
+              const SizedBox(height: 16),
+              const StatReveal(child: WalletInsightsSection()),
             ]),
           );
         },

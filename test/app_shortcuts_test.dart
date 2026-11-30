@@ -85,8 +85,10 @@ void main() {
 
   testWidgets('a tab number that does not exist is ignored', (tester) async {
     await shell(tester);
+    // plus: five tabs now (Today · Plan · Fuel · Wallet · Insights), so the
+    // first unused digit is 6 and Insights is digit 5.
+    await chord(tester, LogicalKeyboardKey.digit6);
     await chord(tester, LogicalKeyboardKey.digit5);
-    await chord(tester, LogicalKeyboardKey.digit4);
     expect(find.byType(StatisticsPage), findsOneWidget);
   });
 

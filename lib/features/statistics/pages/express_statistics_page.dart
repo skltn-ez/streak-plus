@@ -33,6 +33,7 @@ import 'package:streak/features/statistics/widgets/period_totals.dart';
 import 'package:streak/features/statistics/widgets/express_line_chart.dart';
 import 'package:streak/features/statistics/widgets/express_stat_kit.dart';
 import 'package:streak/features/statistics/widgets/stat_charts.dart';
+import 'package:streak/features/statistics/widgets/wallet_insights.dart'; // plus: phase-3 wallet section
 import 'package:streak/features/statistics/widgets/stat_line_charts.dart';
 import 'package:streak/features/statistics/widgets/year_heatmap.dart';
 import 'package:streak/core/extensions/color_extensions.dart';
@@ -366,6 +367,10 @@ class _ExpressStatisticsPageState extends State<ExpressStatisticsPage> {
           child: ExpressRanking(entries: entries),
         ),
       ],
+      // plus: phase-3 wallet section (spec §5) — appended to the overview
+      // tab; no segment control is invented for it.
+      const SizedBox(height: 24),
+      const WalletInsightsSection(),
     ];
   }
 

@@ -65,6 +65,9 @@ import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/fuel/pages/fuel_page.dart';
 // plus: phase-2 calories-left Today card.
 import 'package:streak/features/fuel/widgets/calories_left_card.dart';
+// plus: phase-3 Today 2x2 grid cards (weight + left-this-month).
+import 'package:streak/features/habits/widgets/today_weight_card.dart';
+import 'package:streak/features/habits/widgets/today_wallet_card.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/widgets/morph_menu.dart';
@@ -768,20 +771,56 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                                             ratio: ratio,
                                           ),
                                         ),
-                                        if (settings.focusEnabled) ...[
-                                          const SizedBox(width: 12),
-                                          const Expanded(flex: 2, child: FocusTodayTile()),
-                                        ],
                                         const SizedBox(width: 12),
+                                        // plus: phase-3 spec §4 — the Today
+                                        // mini cards are a 2x2 grid:
+                                        // Calories left · Workout · Weight ·
+                                        // Left this month. Workout reuses
+                                        // FocusTodayTile; when focus is off
+                                        // PerfectStreakTile fills the slot
+                                        // (perfect streak otherwise lives in
+                                        // Insights only).
                                         Expanded(
-                                          flex: 2,
-                                          child: PerfectStreakTile(habits: all),
-                                        ),
-                                        // plus: calories-left mini card beside the Today tiles.
-                                        const SizedBox(width: 12),
-                                        const Expanded(
-                                          flex: 2,
-                                          child: CaloriesLeftCard(),
+                                          flex: 4,
+                                          child: Column(
+                                            children: [
+                                              IntrinsicHeight(
+                                                child: Row(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.stretch,
+                                                  children: [
+                                                    const Expanded(
+                                                      child: CaloriesLeftCard(),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: settings.focusEnabled
+                                                          ? const FocusTodayTile()
+                                                          : PerfectStreakTile(
+                                                              habits: all,
+                                                            ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(height: 12),
+                                              IntrinsicHeight(
+                                                child: Row(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.stretch,
+                                                  children: [
+                                                    const Expanded(
+                                                      child: TodayWeightCard(),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    const Expanded(
+                                                      child: TodayWalletCard(),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -828,6 +867,18 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                         if (settings.showTodayProgress) ...[
                           const SizedBox(height: 12),
                           const CaloriesLeftCard(compact: true),
+                          // plus: phase-3 — weight + left-this-month share one
+                          // compact row so the narrow header stays short
+                          // (stacking three rows pushed the first habit card
+                          // out of the lazy list's build cache).
+                          const SizedBox(height: 8),
+                          const Row(
+                            children: [
+                              Expanded(child: TodayWeightCard(compact: true)),
+                              SizedBox(width: 8),
+                              Expanded(child: TodayWalletCard(compact: true)),
+                            ],
+                          ),
                         ],
                         if (!minimal &&
                             settings.cardActivity &&
@@ -863,7 +914,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                   : null;
               // plus: express has no Today tile row, so the calories-left
               // card sits under its hero (classic/minimal get it inside
-              // TodayHeaderSwitch).
+              // TodayHeaderSwitch); phase 3 adds the weight + wallet cards.
               final Widget headerWithCard =
                   express && settings.showTodayProgress && !_reordering
                   ? Column(
@@ -872,6 +923,14 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                         header,
                         const SizedBox(height: 12),
                         const CaloriesLeftCard(compact: true),
+                        const SizedBox(height: 8),
+                        const Row(
+                          children: [
+                            Expanded(child: TodayWeightCard(compact: true)),
+                            SizedBox(width: 8),
+                            Expanded(child: TodayWalletCard(compact: true)),
+                          ],
+                        ),
                       ],
                     )
                   : header;

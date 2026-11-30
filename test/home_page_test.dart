@@ -55,6 +55,14 @@ void main() {
         await _seedThree(tester);
         await _pumpHome(tester, mode);
 
+        // plus: the phase-3 2x2 Today header is taller, so the second card
+        // ('Read' — habits sort alphabetically) can sit at the lazy list's
+        // fold boundary; scroll it into view like 'No sugar' below.
+        await tester.scrollUntilVisible(
+          find.text('Read'),
+          240,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Read'), findsOneWidget);
 
         final cards = find.byType(HabitCard);

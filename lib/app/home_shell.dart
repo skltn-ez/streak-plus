@@ -37,9 +37,12 @@ import 'package:streak/features/settings/pages/settings_page.dart';
 import 'package:streak/features/settings/settings_actions.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
+// plus: phase 3 wallet tab
+import 'package:streak/features/wallet/pages/wallet_page.dart';
 import 'package:streak/features/todos/state/todos_controller.dart';
 import 'package:streak/services/auto_sync.dart';
 import 'package:streak/services/health_steps.dart';
+import 'package:streak/services/notification_service.dart';
 import 'package:streak/services/home_widget_service.dart';
 import 'package:streak/services/widget_action_service.dart';
 
@@ -52,11 +55,22 @@ class HomeShell extends StatefulWidget {
     AppNavigator.push(const SettingsPage());
   }
 
+  // plus: wallet budget-alert taps land on NotificationService.onOpenWallet
+  // (payload 'wallet:'), wired in _HomeShellState.initState. Selecting the
+  // tab keeps Wallet a first-class destination like the other tabs.
+  static void openWallet() {
+    AppNavigator.key.currentState?.popUntil((route) => route.isFirst);
+    _openWalletTab?.call();
+  }
+
+  static void Function()? _openWalletTab;
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
-enum _Tab { today, plan, fuel, insights }
+// plus: wallet sits between Fuel and Insights (phase-3 spec §2).
+enum _Tab { today, plan, fuel, wallet, insights }
 
 final _paneTab = ValueNotifier(_Tab.today);
 
@@ -104,6 +118,9 @@ class _HomeShellState extends State<HomeShell>
       value: 1,
     );
     WidgetsBinding.instance.addObserver(this);
+    // plus: route wallet-alert notification taps to the Wallet tab.
+    HomeShell._openWalletTab = () => _select(_tabsNow, _Tab.wallet);
+    NotificationService.onOpenWallet = HomeShell.openWallet;
     final focus = context.read<FocusController>();
     final habits = context.read<HabitsController>();
     final todos = context.read<TodosController>();
@@ -174,6 +191,11 @@ class _HomeShellState extends State<HomeShell>
   void dispose() {
     _nextDay?.cancel();
     AutoSync.stop();
+    // plus: release the wallet-alert hook with the shell.
+    if (identical(NotificationService.onOpenWallet, HomeShell.openWallet)) {
+      NotificationService.onOpenWallet = null;
+    }
+    HomeShell._openWalletTab = null;
     _swap.dispose();
     _compact.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -335,6 +357,8 @@ class _HomeShellState extends State<HomeShell>
       _Tab.today,
       if (settings.planningEnabled || settings.todosEnabled) _Tab.plan,
       _Tab.fuel,
+      // plus: phase 3 wallet tab between Fuel and Insights.
+      _Tab.wallet,
       _Tab.insights,
     ];
     final current = tabs.contains(_tab) ? _tab : _Tab.today;
@@ -444,6 +468,8 @@ Widget _pageOf(_Tab tab) => switch (tab) {
       _Tab.today => const HomePage(),
       _Tab.plan => const PlanPage(),
       _Tab.fuel => const FuelPage(),
+      // plus: phase 3 wallet tab page (Lane D owns the implementation).
+      _Tab.wallet => const WalletPage(),
       _Tab.insights => const StatisticsPage(),
     };
 
@@ -451,6 +477,8 @@ IconData _iconOf(_Tab tab) => switch (tab) {
       _Tab.today => LucideIcons.house,
       _Tab.plan => LucideIcons.calendarClock,
       _Tab.fuel => LucideIcons.flame,
+      // plus: phase 3 wallet tab icon.
+      _Tab.wallet => LucideIcons.wallet,
       _Tab.insights => LucideIcons.chartColumn,
     };
 
@@ -458,6 +486,8 @@ String _labelOf(BuildContext context, _Tab tab) => switch (tab) {
       _Tab.today => context.l10n.today,
       _Tab.plan => context.l10n.plan_tab,
       _Tab.fuel => context.l10n.plus_fuel,
+      // plus: phase 3 wallet tab label.
+      _Tab.wallet => context.l10n.plus_wallet,
       _Tab.insights => context.l10n.plus_insights,
     };
 

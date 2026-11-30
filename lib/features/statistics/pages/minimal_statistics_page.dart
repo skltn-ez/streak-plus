@@ -24,6 +24,7 @@ import 'package:streak/features/statistics/data/habit_stats.dart';
 import 'package:streak/features/statistics/widgets/consistency_period.dart';
 import 'package:streak/features/statistics/widgets/period_totals.dart';
 import 'package:streak/features/statistics/widgets/stat_charts.dart';
+import 'package:streak/features/statistics/widgets/wallet_insights.dart'; // plus: phase-3 wallet section
 import 'package:streak/features/statistics/widgets/year_heatmap.dart';
 import 'package:streak/core/extensions/color_extensions.dart';
 
@@ -279,6 +280,8 @@ class _MinimalStatisticsPageState extends State<MinimalStatisticsPage> {
                         ],
                       ),
                     ),
+                  // plus: phase-3 wallet section (spec §5).
+                  const WalletInsightsSection(),
                 ]),
               ),
             ),
