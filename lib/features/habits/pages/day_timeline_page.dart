@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:streak/core/widgets/top_fade.dart';
 import 'package:streak/core/utils/amount_format.dart';
@@ -43,6 +45,11 @@ import 'package:streak/features/fuel/data/fuel_dates.dart';
 import 'package:streak/features/fuel/data/meal_entry.dart';
 import 'package:streak/features/fuel/pages/fuel_page.dart';
 import 'package:streak/features/fuel/state/nutrition_controller.dart';
+// plus: phase-calendar — inline device-calendar events on the day timeline.
+import 'package:device_calendar_plus/device_calendar_plus.dart';
+import 'package:streak/features/calendar/pages/event_editor_page.dart';
+import 'package:streak/features/calendar/state/calendar_controller.dart';
+import 'package:streak/features/calendar/widgets/event_tile.dart';
 
 const _entrance = Duration(milliseconds: 60);
 
@@ -79,11 +86,61 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
         : day.startOfWeek(settings.weekStart);
   }
 
-  void _select(DateTime day) => setState(() {
-        _direction = day.atMidnight.compareTo(_day).sign;
-        if (_anchor(day) != _anchor(_day)) _flip++;
-        _day = day.atMidnight;
-      });
+  @override
+  void initState() {
+    super.initState();
+    // plus: phase-calendar — prefetch events for the initial visible range.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureCalendarEvents());
+  }
+
+  // plus: phase-calendar — loads device-calendar events covering the viewed
+  // day (week strip or month anchor). The controller caches per range;
+  // failures are ignored here (eventsError surfaces on the Calendar tab).
+  // plus: phase-calendar — enabling the feature while this page is alive
+  // must trigger the first load; initState alone misses that transition.
+  bool? _lastCalendarEnabled;
+
+  void _maybeEnsureCalendarEvents() {
+    final enabled =
+        context.read<CalendarController?>()?.enabled ?? false;
+    if (enabled == _lastCalendarEnabled) return;
+    _lastCalendarEnabled = enabled;
+    if (enabled) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _ensureCalendarEvents());
+    }
+  }
+
+  void _ensureCalendarEvents() {
+    if (!mounted) return;
+    final controller = context.read<CalendarController?>();
+    if (controller == null || !controller.enabled) return;
+    final settings = context.read<SettingsController>();
+    final DateTime start;
+    final DateTime end;
+    if (settings.planMonth) {
+      start = DateTime(_day.year, _day.month, 1);
+      end = DateTime(_day.year, _day.month + 1, 1);
+    } else {
+      start = _day.startOfWeek(settings.weekStart);
+      end = start.addDays(7);
+    }
+    unawaited(() async {
+      try {
+        await controller.loadEvents(start, end);
+      } catch (_) {}
+    }());
+  }
+
+  void _select(DateTime day) {
+    setState(() {
+      _direction = day.atMidnight.compareTo(_day).sign;
+      if (_anchor(day) != _anchor(_day)) _flip++;
+      _day = day.atMidnight;
+    });
+    // plus: phase-calendar — keep the event cache covering the new day.
+    _ensureCalendarEvents();
+  }
 
   void _shift(int by) {
     if (!context.read<SettingsController>().planMonth) {
@@ -226,18 +283,86 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
       );
 
   // plus: [meals] are the viewed day's logged meals (phase-2 nutrition);
-  // they render as a section after the habit rows.
+  // they render as a section after the habit rows. [events] are the viewed
+  // day's device-calendar events (phase-calendar) — all-day ones lead the
+  // list, timed ones interleave with the plan slots by start minute.
   List<Widget Function()> _rows(
     BuildContext context,
     DayPlan plan,
     List<MealEntry> meals,
+    List<Event> events,
   ) {
     final rows = <Widget Function()>[];
     var index = 0;
+
+    // plus: all-day events sit at the top of the timeline, like the day
+    // header area in the Calendar month sheet.
+    final allDay = [
+      for (final e in events)
+        if (e.isAllDay) e,
+    ];
+    if (allDay.isNotEmpty) {
+      rows.add(() => const SizedBox(height: 8));
+      for (final event in allDay) {
+        final at = index;
+        rows.add(
+          () => Entrance(
+            index: at,
+            delay: _entrance,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _CalendarEventRow(
+                event: event,
+                controller: context.read<CalendarController?>(),
+              ),
+            ),
+          ),
+        );
+        index++;
+      }
+      rows.add(() => const SizedBox(height: 8));
+    }
+
+    // plus: timed events merge into the slot stream sorted by start minute.
+    int eventMinute(Event e) {
+      final start = e.startDate;
+      if (!start.isSameDay(_day)) return 0;
+      return start.hour * 60 + start.minute;
+    }
+
+    final timed = [
+      for (final e in events)
+        if (!e.isAllDay) e,
+    ]..sort((a, b) => eventMinute(a).compareTo(eventMinute(b)));
+    var eventIndex = 0;
+    void flushEvents(int beforeMinute) {
+      while (eventIndex < timed.length &&
+          eventMinute(timed[eventIndex]) < beforeMinute) {
+        final event = timed[eventIndex++];
+        final at = index;
+        rows.add(
+          () => Entrance(
+            index: at,
+            delay: _entrance,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: _CalendarEventRow(
+                event: event,
+                controller: context.read<CalendarController?>(),
+              ),
+            ),
+          ),
+        );
+        index++;
+      }
+    }
+
     for (var i = 0; i < plan.slots.length; i++) {
       final slot = plan.slots[i];
       final habit = slot.habit;
       final todo = slot.todo;
+      // plus: events starting before this slot render ahead of it.
+      flushEvents(slot.start);
       final at = index;
       rows.add(
         () => Entrance(
@@ -279,6 +404,9 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
       );
       index++;
     }
+
+    // plus: events after the last slot still render (end of day).
+    flushEvents(1 << 30);
 
     if (plan.anytime.isNotEmpty) {
       rows.add(() => const SizedBox(height: 22));
@@ -365,7 +493,14 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
     final meals = context
         .watch<NutritionController>()
         .mealsOn(fuelDayKey(_day));
-    final rows = _rows(context, plan, meals);
+    // plus: phase-calendar — the viewed day's device events; empty when the
+    // feature is disabled or no controller is registered (isolated tests).
+    final calendarController = context.watch<CalendarController?>();
+    _maybeEnsureCalendarEvents();
+    final dayEvents = calendarController != null && calendarController.enabled
+        ? calendarController.eventsOn(_day)
+        : const <Event>[];
+    final rows = _rows(context, plan, meals, dayEvents);
     final todos = dueTodos.where((t) => t.minutes == null).toList();
     final locale = Localizations.localeOf(context).toString();
     final first = _day.startOfWeek(weekStart);
@@ -493,7 +628,7 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
                     enabled: express || minimal,
                     child: Stack(
                     children: [
-                plan.isEmpty && todos.isEmpty && meals.isEmpty
+                plan.isEmpty && todos.isEmpty && meals.isEmpty && dayEvents.isEmpty
                     ? AppEmptyState(
                         icon: LucideIcons.calendarClock,
                         title: context.l10n.day_timeline_empty,
@@ -808,6 +943,91 @@ class _MealRow extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// plus: phase-calendar — a device-calendar event inline in the day timeline.
+// Mirrors _MealRow's surface; the icon tile carries the calendar colour and
+// tapping opens the event editor for that occurrence.
+class _CalendarEventRow extends StatelessWidget {
+  const _CalendarEventRow({required this.event, required this.controller});
+
+  final Event event;
+  final CalendarController? controller;
+
+  String _timeLabel(BuildContext context) {
+    if (event.isAllDay) return context.l10n.plus_cal_all_day;
+    final start = TimeOfDay.fromDateTime(event.startDate).format(context);
+    final end = TimeOfDay.fromDateTime(event.endDate).format(context);
+    return '$start – $end';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
+    final accent = eventAccentColor(
+      context,
+      controller?.calendars ?? const [],
+      event,
+    );
+    final location = event.location;
+
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: () => AppNavigator.push(EventEditorPage(event: event)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(LucideIcons.calendarDays, size: 18, color: accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      event.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        _timeLabel(context),
+                        if (location != null && location.trim().isNotEmpty)
+                          location.trim(),
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                  ],
                 ),
               ),
             ],

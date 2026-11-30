@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:streak/features/desk_island/desk_island_host.dart';
 import 'package:streak/features/fuel/pages/fuel_page.dart'; // plus:
 import 'package:streak/features/coach/pages/coach_settings_page.dart'; // plus: phase 4 coach
+import 'package:streak/features/calendar/pages/calendar_settings_page.dart'; // plus: phase-calendar
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
@@ -87,6 +88,13 @@ class MinimalSettingsPage extends StatelessWidget {
                 title: context.l10n.plus_coach_row,
                 subtitle: context.l10n.plus_coach_row_sub,
                 onTap: () => AppNavigator.push(const CoachSettingsPage()),
+              ),
+              // plus: phase-calendar — device calendar + class timetable settings.
+              SoftRow(
+                icon: LucideIcons.calendarDays,
+                title: context.l10n.plus_calendar_row,
+                subtitle: context.l10n.plus_calendar_row_sub,
+                onTap: () => AppNavigator.push(const CalendarSettingsPage()),
               ),
             ],
           ),

@@ -36,13 +36,18 @@ void main() {
     expect(find.byType(ViewSelector), findsOneWidget);
     expect(pageOf(tester), 0);
 
+    // plus: phase-calendar — Plan is Timeline · Calendar · To-Do.
     await tester.flingFrom(swipeStart(tester), const Offset(-200, 0), 900);
     await tester.pumpAndSettle();
     expect(pageOf(tester), 1);
 
+    await tester.flingFrom(swipeStart(tester), const Offset(-200, 0), 900);
+    await tester.pumpAndSettle();
+    expect(pageOf(tester), 2);
+
     await tester.flingFrom(swipeStart(tester), const Offset(200, 0), 900);
     await tester.pumpAndSettle();
-    expect(pageOf(tester), 0);
+    expect(pageOf(tester), 1);
 
     await tester.tap(
       find.descendant(
@@ -51,7 +56,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(pageOf(tester), 1);
+    expect(pageOf(tester), 2);
   });
 
   testWidgets('fuel page swipes through segments and taps back',
@@ -134,7 +139,8 @@ void main() {
     );
     // A single frame is enough: jumpToPage does not animate.
     await tester.pump();
-    expect(pageOf(tester), 1);
+    // plus: phase-calendar — To-Do is the third segment now.
+    expect(pageOf(tester), 2);
     await tester.pumpAndSettle();
   });
 }
