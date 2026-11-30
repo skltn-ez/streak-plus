@@ -364,14 +364,15 @@ void main() {
     test('entries sum per day and respect bounds', () async {
       final c = await _controller();
       final day = _daysAgo(1);
-      await c.addWater(amountMl: 250, localDate: day);
+      // plus: keep the returned entries — two adds can land in the same
+      // millisecond, where the id tiebreak makes list order arbitrary.
+      final first = await c.addWater(amountMl: 250, localDate: day);
       await c.addWater(amountMl: 500, localDate: day);
       expect(c.waterMlOn(day), 750);
       expect(c.waterOn(day), hasLength(2));
       await expectLater(c.addWater(amountMl: 0), throwsA(anything));
       await expectLater(c.addWater(amountMl: 5001), throwsA(anything));
-      final entry = c.waterOn(day).first;
-      await c.removeWater(entry.id);
+      await c.removeWater(first.id);
       expect(c.waterMlOn(day), 500);
     });
   });

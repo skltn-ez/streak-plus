@@ -35,6 +35,9 @@ class TodosWidgetService {
     if (!hasHomeWidgets) return;
     try {
       await HomeWidgetService.prepare();
+      // plus: _encode reads LocalStore — skip if the boxes closed while
+      // we awaited (test teardown).
+      if (!LocalStore.boxesOpen) return;
       await HomeWidget.saveWidgetData<String>('todos_data', _encode(todos));
       await HomeWidget.updateWidget(androidName: _provider, iOSName: _provider);
     } catch (e) {

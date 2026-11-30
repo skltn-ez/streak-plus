@@ -226,9 +226,79 @@ class LocalStore {
   static Future<T> quietly<T>(Future<T> Function() action) =>
       runZoned(action, zoneValues: {_quietZone: true});
 
-  static Future<void> idle() {
-    if (_writing == 0) return Future.value();
-    return (_idle ??= Completer<void>()).future;
+  static Future<void> idle() async {
+    // plus: loop — a finishing write can chain into another one, so wait
+    // until the count is really zero, not just once.
+    while (_writing > 0) {
+      await (_idle ??= Completer<void>()).future;
+    }
+  }
+
+  // plus: test stability — every mutating box call is counted here so
+  // tests can await LocalStore.idle() before Hive.close() and no write
+  // ever lands on a closed box (docs/plus/TEST-STABILITY.md).
+  static void _trackWrite(Future<dynamic> pending) {
+    _writing++;
+    // plus: the callback must run on the root zone — a write started
+    // inside a widget test's FakeAsync would otherwise hold its
+    // completion hostage until the next pump and idle() would never
+    // see the count reach zero.
+    Zone.root.run(() {
+      unawaited(
+        pending.then(
+          (_) => _writeDone(),
+          onError: (_) => _writeDone(),
+        ),
+      );
+    });
+  }
+
+  static void _writeDone() {
+    _writing--;
+    if (_writing == 0) {
+      _idle?.complete();
+      _idle = null;
+    }
+  }
+
+  static Future<Box> _open(String name) async =>
+      _TrackedBox<dynamic>(await Hive.openBox(name));
+
+  // plus: test stability — background jobs (widget sync timers) check
+  // this before touching the boxes, so work that outlives a test's
+  // Hive.close() skips quietly instead of throwing on a closed box.
+  // Every box is checked: init() opens them one at a time, so a single
+  // box can be open while a later one still points at its closed
+  // predecessor.
+  static bool get boxesOpen {
+    try {
+      return _habits.isOpen &&
+          _settings.isOpen &&
+          _categories.isOpen &&
+          _notes.isOpen &&
+          _focus.isOpen &&
+          _todos.isOpen &&
+          _todoTags.isOpen &&
+          _plusProfile.isOpen &&
+          _plusWeights.isOpen &&
+          _plusTargets.isOpen &&
+          _plusFoods.isOpen &&
+          _plusMeals.isOpen &&
+          _plusFoodLogDays.isOpen &&
+          _plusWater.isOpen &&
+          _plusWalletTxns.isOpen &&
+          _plusWalletCatPrefs.isOpen &&
+          _plusWalletSettings.isOpen &&
+          _plusCoachProviders.isOpen &&
+          _plusCoachSettings.isOpen &&
+          _plusCoachMessages.isOpen &&
+          _plusCoachReports.isOpen &&
+          _plusCoachConversations.isOpen &&
+          _plusCalendarSettings.isOpen &&
+          _plusClassSchedules.isOpen;
+    } catch (_) {
+      return false;
+    }
   }
 
   static String get deviceId {
@@ -245,11 +315,7 @@ class LocalStore {
     try {
       return await action();
     } finally {
-      _writing--;
-      if (_writing == 0) {
-        _idle?.complete();
-        _idle = null;
-      }
+      _writeDone();
     }
   }
 
@@ -259,44 +325,44 @@ class LocalStore {
     } else {
       Hive.init((await appDataDir()).path);
     }
-    _habits = await Hive.openBox(_habitsBox);
+    _habits = await _open(_habitsBox);
     _habitsStamp = _stampOf(_habits);
-    _settings = await Hive.openBox(_settingsBox);
+    _settings = await _open(_settingsBox);
     _changes = null;
     _deleted = null;
     _cleared = null;
     _days = null;
-    _categories = await Hive.openBox(_categoriesBox);
-    _notes = await Hive.openBox(_notesBox);
-    _focus = await Hive.openBox(_focusBox);
-    _todos = await Hive.openBox(_todosBox);
+    _categories = await _open(_categoriesBox);
+    _notes = await _open(_notesBox);
+    _focus = await _open(_focusBox);
+    _todos = await _open(_todosBox);
     _todosStamp = _stampOf(_todos);
-    _todoTags = await Hive.openBox(_todoTagsBox);
+    _todoTags = await _open(_todoTagsBox);
     // plus:
-    _plusProfile = await Hive.openBox(_plusProfileBox);
-    _plusWeights = await Hive.openBox(_plusWeightsBox);
-    _plusTargets = await Hive.openBox(_plusTargetsBox);
+    _plusProfile = await _open(_plusProfileBox);
+    _plusWeights = await _open(_plusWeightsBox);
+    _plusTargets = await _open(_plusTargetsBox);
     // plus: phase 2 nutrition boxes
-    _plusFoods = await Hive.openBox(_plusFoodsBox);
-    _plusMeals = await Hive.openBox(_plusMealsBox);
-    _plusFoodLogDays = await Hive.openBox(_plusFoodLogDaysBox);
-    _plusWater = await Hive.openBox(_plusWaterBox);
+    _plusFoods = await _open(_plusFoodsBox);
+    _plusMeals = await _open(_plusMealsBox);
+    _plusFoodLogDays = await _open(_plusFoodLogDaysBox);
+    _plusWater = await _open(_plusWaterBox);
     // plus: phase 3 wallet boxes
-    _plusWalletTxns = await Hive.openBox(_plusWalletTxnsBox);
-    _plusWalletCatPrefs = await Hive.openBox(_plusWalletCatPrefsBox);
-    _plusWalletSettings = await Hive.openBox(_plusWalletSettingsBox);
+    _plusWalletTxns = await _open(_plusWalletTxnsBox);
+    _plusWalletCatPrefs = await _open(_plusWalletCatPrefsBox);
+    _plusWalletSettings = await _open(_plusWalletSettingsBox);
     // plus: phase 4 coach boxes
-    _plusCoachProviders = await Hive.openBox(_plusCoachProvidersBox);
-    _plusCoachSettings = await Hive.openBox(_plusCoachSettingsBox);
+    _plusCoachProviders = await _open(_plusCoachProvidersBox);
+    _plusCoachSettings = await _open(_plusCoachSettingsBox);
     // plus: phase 4 coach (lane U)
-    _plusCoachMessages = await Hive.openBox(_plusCoachMessagesBox);
-    _plusCoachReports = await Hive.openBox(_plusCoachReportsBox);
+    _plusCoachMessages = await _open(_plusCoachMessagesBox);
+    _plusCoachReports = await _open(_plusCoachReportsBox);
     // plus: coach conversations (multi-chat follow-up)
     _plusCoachConversations =
-        await Hive.openBox(_plusCoachConversationsBox);
+        await _open(_plusCoachConversationsBox);
     // plus: phase-calendar boxes
-    _plusCalendarSettings = await Hive.openBox(_plusCalendarSettingsBox);
-    _plusClassSchedules = await Hive.openBox(_plusClassSchedulesBox);
+    _plusCalendarSettings = await _open(_plusCalendarSettingsBox);
+    _plusClassSchedules = await _open(_plusClassSchedulesBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
     // plus: fold pre-conversations single-thread history into one
@@ -384,7 +450,7 @@ class LocalStore {
   static Future<void> reloadTodos() async {
     if (_writing > 0) return;
     if (_todos.isOpen) await _todos.close();
-    _todos = await Hive.openBox(_todosBox);
+    _todos = await _open(_todosBox);
     _todosStamp = _stampOf(_todos);
   }
 
@@ -1327,7 +1393,7 @@ class LocalStore {
   static Future<void> reloadHabits() async {
     if (_writing > 0) return;
     if (_habits.isOpen) await _habits.close();
-    _habits = await Hive.openBox(_habitsBox);
+    _habits = await _open(_habitsBox);
     _habitsStamp = _stampOf(_habits);
   }
 
@@ -1477,4 +1543,81 @@ class LocalStore {
     _cleared = null;
     _days = null;
   }
+}
+
+// plus: test stability — every box LocalStore opens is wrapped so each
+// mutating call counts as an in-flight write. Tests await
+// LocalStore.idle() before Hive.close(), which is what keeps a late
+// write from ever hitting a closed box (docs/plus/TEST-STABILITY.md).
+class _TrackedBox<E> implements Box<E> {
+  _TrackedBox(this._inner);
+
+  final Box<E> _inner;
+
+  Future<T> _w<T>(Future<T> pending) {
+    LocalStore._trackWrite(pending);
+    return pending;
+  }
+
+  @override
+  String get name => _inner.name;
+  @override
+  bool get isOpen => _inner.isOpen;
+  @override
+  String? get path => _inner.path;
+  @override
+  bool get lazy => _inner.lazy;
+  @override
+  Iterable<dynamic> get keys => _inner.keys;
+  @override
+  int get length => _inner.length;
+  @override
+  bool get isEmpty => _inner.isEmpty;
+  @override
+  bool get isNotEmpty => _inner.isNotEmpty;
+  @override
+  dynamic keyAt(int index) => _inner.keyAt(index);
+  @override
+  Stream<BoxEvent> watch({dynamic key}) => _inner.watch(key: key);
+  @override
+  bool containsKey(dynamic key) => _inner.containsKey(key);
+  @override
+  E? get(dynamic key, {E? defaultValue}) =>
+      _inner.get(key, defaultValue: defaultValue);
+  @override
+  E? getAt(int index) => _inner.getAt(index);
+  @override
+  Map<dynamic, E> toMap() => _inner.toMap();
+  @override
+  Iterable<E> get values => _inner.values;
+  @override
+  Iterable<E> valuesBetween({dynamic startKey, dynamic endKey}) =>
+      _inner.valuesBetween(startKey: startKey, endKey: endKey);
+
+  @override
+  Future<void> put(dynamic key, E value) => _w(_inner.put(key, value));
+  @override
+  Future<void> putAt(int index, E value) => _w(_inner.putAt(index, value));
+  @override
+  Future<void> putAll(Map<dynamic, E> entries) => _w(_inner.putAll(entries));
+  @override
+  Future<int> add(E value) => _w(_inner.add(value));
+  @override
+  Future<Iterable<int>> addAll(Iterable<E> values) => _w(_inner.addAll(values));
+  @override
+  Future<void> delete(dynamic key) => _w(_inner.delete(key));
+  @override
+  Future<void> deleteAt(int index) => _w(_inner.deleteAt(index));
+  @override
+  Future<void> deleteAll(Iterable<dynamic> keys) => _w(_inner.deleteAll(keys));
+  @override
+  Future<void> compact() => _w(_inner.compact());
+  @override
+  Future<int> clear() => _w(_inner.clear());
+  @override
+  Future<void> close() => _w(_inner.close());
+  @override
+  Future<void> deleteFromDisk() => _w(_inner.deleteFromDisk());
+  @override
+  Future<void> flush() => _w(_inner.flush());
 }

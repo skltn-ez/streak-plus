@@ -15,6 +15,12 @@ FocusController _controller() {
 void main() {
   useEmptyStore();
 
+  // plus: pin the controller's clock so elapsed-time assertions are
+  // exact instead of drifting with real time under suite load.
+  final pinnedNow = DateTime.now();
+  FocusController.clock = () => pinnedNow;
+  tearDown(() => FocusController.clock = DateTime.now);
+
   group('coming back to a saved session', () {
     Future<void> save({
       required int acc,
@@ -46,7 +52,7 @@ void main() {
     });
 
     test('one still running is restored', () async {
-      await save(acc: 0, since: DateTime.now().toIso8601String());
+      await save(acc: 0, since: pinnedNow.toIso8601String());
       expect(_controller().isActive, isTrue);
     });
 
@@ -133,7 +139,7 @@ void main() {
         'isBreak': false,
         'round': 1,
         'acc': 0,
-        'since': DateTime.now().subtract(ago).toIso8601String(),
+        'since': pinnedNow.subtract(ago).toIso8601String(),
         'open': true,
       });
       await coldStart();
@@ -201,7 +207,7 @@ void main() {
       final session = await focus.apply(
         FocusAction(
           kind: FocusAction.stop,
-          at: DateTime.now().subtract(const Duration(minutes: 20)),
+          at: pinnedNow.subtract(const Duration(minutes: 20)),
         ),
       );
 
@@ -217,7 +223,7 @@ void main() {
       await focus.apply(
         FocusAction(
           kind: FocusAction.pause,
-          at: DateTime.now().subtract(const Duration(minutes: 25)),
+          at: pinnedNow.subtract(const Duration(minutes: 25)),
         ),
       );
 

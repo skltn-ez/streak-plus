@@ -50,6 +50,13 @@ void useEmptyStore() {
   });
 
   tearDown(() async {
+    // plus: let every in-flight box write land before closing Hive —
+    // a write that arrives after close() is the "Box has already been
+    // closed" flake (docs/plus/TEST-STABILITY.md).
+    await LocalStore.idle().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {},
+    );
     await Hive.close().timeout(
       const Duration(seconds: 2),
       onTimeout: () => const <void>[],
@@ -63,6 +70,12 @@ void useEmptyStore() {
 }
 
 Future<void> coldStart() async {
+  // plus: drain in-flight writes before closing — same "Box has already
+  // been closed" guard as the group tearDown.
+  await LocalStore.idle().timeout(
+    const Duration(seconds: 2),
+    onTimeout: () {},
+  );
   await Hive.close();
   await LocalStore.init();
 }
@@ -250,6 +263,14 @@ Future<void> pumpScreen(
   await tester.pumpAndSettle();
   await tester.pump(const Duration(seconds: 1));
   await tester.pumpAndSettle();
+
+  // plus: unmount the tree while the FocusManager is still alive —
+  // nodes detached on the NEXT test's first frame would notify the
+  // manager postTest already disposed ("used after being disposed").
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
 }
 
 Future<void> scrollToEnd(WidgetTester tester, {int drags = 10}) async {

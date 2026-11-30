@@ -22,6 +22,12 @@ class FocusTask {
 }
 
 class FocusController extends ChangeNotifier {
+  // plus: test stability — a pinnable clock so elapsed-time assertions
+  // don't drift with real time under suite load
+  // (docs/plus/TEST-STABILITY.md).
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   FocusController() {
     _sessions = LocalStore.readFocusSessions();
     _restore();
@@ -211,12 +217,12 @@ class FocusController extends ChangeNotifier {
     return isFlow ? total : total.clamp(0, targetSeconds);
   }
 
-  int get elapsedSeconds => elapsedAt(DateTime.now());
+  int get elapsedSeconds => elapsedAt(clock());
 
   int get pauses => _pauses;
 
   FocusSession get draft {
-    final now = DateTime.now();
+    final now = clock();
     final finished = !isFlow && _since != null && elapsedAt(now) >= targetSeconds;
     return FocusSession(
       id: '',
@@ -249,7 +255,7 @@ class FocusController extends ChangeNotifier {
   bool get reachedTarget => !isFlow && elapsedSeconds >= targetSeconds;
 
   DateTime get _phaseEnd => _since == null
-      ? DateTime.now()
+      ? clock()
       : _since!.add(Duration(seconds: targetSeconds - _accumulated));
 
   void start({
@@ -271,7 +277,7 @@ class FocusController extends ChangeNotifier {
     _open = true;
     _accumulated = 0;
     _tasks.clear();
-    _since = DateTime.now();
+    _since = clock();
     _began = _since;
     _pauses = 0;
     _celebrated = false;
@@ -295,7 +301,7 @@ class FocusController extends ChangeNotifier {
   void pause({DateTime? at}) {
     unawaited(FocusAudio.stopAlert());
     if (_since == null) return;
-    _accumulated = elapsedAt(at ?? DateTime.now());
+    _accumulated = elapsedAt(at ?? clock());
     _since = null;
     if (!_isBreak) _pauses++;
     _stopTicker();
@@ -308,7 +314,7 @@ class FocusController extends ChangeNotifier {
 
   void resume({DateTime? at}) {
     if (_since != null) return;
-    _since = at ?? DateTime.now();
+    _since = at ?? clock();
     _startTicker();
     _persist();
     _sync();
@@ -330,8 +336,8 @@ class FocusController extends ChangeNotifier {
     _switchIn = 0;
     unawaited(FocusAudio.stopAlert());
     _accumulated = 0;
-    _since = isRunning ? DateTime.now() : null;
-    _began = DateTime.now();
+    _since = isRunning ? clock() : null;
+    _began = clock();
     _pauses = 0;
     _celebrated = false;
     if (isRunning) _startTicker();
@@ -347,7 +353,7 @@ class FocusController extends ChangeNotifier {
     unawaited(FocusAudio.stopAlert());
     if (reachedTarget) {
       _accumulated = targetSeconds;
-      if (isRunning) _since = DateTime.now();
+      if (isRunning) _since = clock();
     }
     _targetMinutes++;
     _celebrated = false;
@@ -362,7 +368,7 @@ class FocusController extends ChangeNotifier {
     _awaiting = false;
     _switchIn = 0;
     unawaited(FocusAudio.stopAlert());
-    final at = DateTime.now();
+    final at = clock();
     final raw = _accumulated + (_since == null ? 0 : at.difference(_since!).inSeconds);
     _accumulated = isFlow ? raw : raw.clamp(0, targetSeconds);
     if (_since != null) _since = at;
@@ -383,7 +389,7 @@ class FocusController extends ChangeNotifier {
   }
 
   void addTask() {
-    _tasks.add(FocusTask(id: DateTime.now().microsecondsSinceEpoch.toString()));
+    _tasks.add(FocusTask(id: clock().microsecondsSinceEpoch.toString()));
     notifyListeners();
   }
 
@@ -428,7 +434,7 @@ class FocusController extends ChangeNotifier {
   }
 
   Future<FocusSession?> stop({required bool completed, DateTime? at}) async {
-    final endedAt = at ?? DateTime.now();
+    final endedAt = at ?? clock();
     final dropped = isPomodoro &&
         !completed &&
         LocalStore.setting('focusWholeRounds', false);
@@ -522,7 +528,7 @@ class FocusController extends ChangeNotifier {
         ? _longBreakMinutes
         : _breakMinutes;
     _accumulated = 0;
-    _since = at ?? DateTime.now();
+    _since = at ?? clock();
     _began = _since;
     _pauses = 0;
     _celebrated = false;
@@ -566,7 +572,7 @@ class FocusController extends ChangeNotifier {
         if (!isMobile) unawaited(_announceEnd(breakEnded: _isBreak));
         final always = isPomodoro && LocalStore.setting('focusHold', false);
         final hold = always || (isPomodoro && _isBreak && !_autoNext);
-        if (DateTime.now().difference(_phaseEnd).inSeconds < 60) {
+        if (clock().difference(_phaseEnd).inSeconds < 60) {
           unawaited(
             FocusAudio.alert(
               LocalStore.setting('focusAlert', ''),

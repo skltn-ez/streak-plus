@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/app/home_shell.dart';
 import 'package:streak/app/plan_page.dart';
+import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/shortcuts/app_shortcuts.dart';
 import 'package:streak/features/habits/pages/habit_form_page.dart';
 import 'package:streak/features/habits/pages/home_page.dart';
@@ -28,8 +29,14 @@ Future<void> chord(
 }
 
 Future<void> settle(WidgetTester tester) async {
+  // plus: wait for the save's box writes deterministically instead of a
+  // fixed delay that suite load can outrun. runAsync because the write
+  // completions live on the real event loop, not the fake test clock.
   await tester.runAsync(
-    () => Future<void>.delayed(const Duration(milliseconds: 400)),
+    () => LocalStore.idle().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {},
+    ),
   );
   await tester.pumpAndSettle();
   await tester.pump(const Duration(seconds: 1));

@@ -170,6 +170,9 @@ class HomeWidgetService {
         [..._ordered(habits).map((h) => h.icon), _allHabitsIcon],
         render: renderIcons,
       );
+      // plus: the boxes may have closed while icons resolved (test
+      // teardown) — _encode reads LocalStore, so bail out quietly.
+      if (!LocalStore.boxesOpen) return;
       await HomeWidget.saveWidgetData<String>(
         'habits_data',
         _encode(habits, icons),
