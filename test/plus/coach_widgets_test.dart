@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
+import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
@@ -98,19 +99,21 @@ void main() {
     testWidgets('stored messages render as bubbles', (tester) async {
       await tester.runAsync(() async {
         await _seedCoachProvider();
-        await LocalStore.writeCoachMessage(const CoachChatMessage(
-          id: 'u1',
+        final conversation = CoachConversation.create(title: 'Hello');
+        await LocalStore.writeCoachConversation(conversation);
+        await LocalStore.writeCoachMessage(CoachChatMessage.create(
           role: CoachChatMessage.roleUser,
           content: 'Hello coach',
           createdAtMs: 1,
           localDate: '2025-01-01',
+          conversationId: conversation.id,
         ));
-        await LocalStore.writeCoachMessage(const CoachChatMessage(
-          id: 'a1',
+        await LocalStore.writeCoachMessage(CoachChatMessage.create(
           role: CoachChatMessage.roleAssistant,
           content: 'Hi! How can I help?',
           createdAtMs: 2,
           localDate: '2025-01-01',
+          conversationId: conversation.id,
         ));
       });
       await pumpScreen(tester, const Scaffold(body: CoachChatPage()));

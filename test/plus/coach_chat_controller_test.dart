@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/features/coach/data/coach_context.dart';
+import 'package:streak/features/coach/data/coach_conversation.dart';
+import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
@@ -317,14 +319,24 @@ void main() {
       expect(stored.suggestions.single['state'], 'declined');
     });
 
-    test('clearHistory wipes messages but keeps reports', () async {
+    test('deleteAllHistory wipes conversations + messages, keeps reports',
+        () async {
       final providers = await _seedProviders();
       final fake = _FakeCoachClient()..queue.add('hi there');
       final controller = _controller(providers, fake);
       await controller.send('one');
-      await controller.clearHistory();
+      await controller.generateBriefing();
+      expect(controller.conversations, isNotEmpty);
+      expect(controller.reports, isNotEmpty);
+
+      await controller.deleteAllHistory();
       expect(controller.messages, isEmpty);
+      expect(controller.conversations, isEmpty);
+      expect(controller.activeConversation, isNull);
+      expect(controller.reports, isNotEmpty);
       expect(LocalStore.readCoachMessages(), isEmpty);
+      expect(LocalStore.readCoachConversations(), isEmpty);
+      expect(LocalStore.readCoachReports(), isNotEmpty);
     });
 
     test('ephemeral controller (persist: false) writes nothing', () async {
@@ -431,6 +443,181 @@ void main() {
       await _controller(providers, fake).generateBriefing();
       final reloaded = _controller(providers, _FakeCoachClient());
       expect(reloaded.briefingFor(_todayKey)!.content, 'cached');
+    });
+  });
+
+  group('conversations', () {
+    test('first send creates a conversation titled from the message',
+        () async {
+      final providers = await _seedProviders();
+      final fake = _FakeCoachClient()..queue.add('ok');
+      final controller = _controller(providers, fake);
+
+      expect(controller.conversations, isEmpty);
+      expect(controller.activeConversation, isNull);
+
+      await controller.send('How is my protein looking this week?');
+      expect(controller.conversations, hasLength(1));
+      final conversation = controller.conversations.single;
+      expect(conversation.title, 'How is my protein looking this week?');
+      expect(controller.activeConversationId, conversation.id);
+      expect(controller.messages, hasLength(2));
+      expect(
+        controller.messages.every((m) => m.conversationId == conversation.id),
+        isTrue,
+      );
+      // Persisted.
+      expect(LocalStore.readCoachConversations(), hasLength(1));
+      expect(
+        LocalStore.readCoachMessages()
+            .every((m) => m.conversationId == conversation.id),
+        isTrue,
+      );
+    });
+
+    test('titles are trimmed to ~40 chars', () async {
+      final providers = await _seedProviders();
+      final fake = _FakeCoachClient()..queue.add('ok');
+      final controller = _controller(providers, fake);
+      final long = 'a' * 80;
+      await controller.send(long);
+      final title = controller.conversations.single.title;
+      expect(title.length, CoachConversation.maxTitleLength + 1);
+      expect(title.endsWith('…'), isTrue);
+    });
+
+    test('new chat + second send makes a second conversation; switching works',
+        () async {
+      final providers = await _seedProviders();
+      final fake = _FakeCoachClient()
+        ..queue.addAll(['first reply', 'second reply']);
+      final controller = _controller(providers, fake);
+
+      await controller.send('first question');
+      final first = controller.activeConversationId!;
+      controller.startNewChat();
+      expect(controller.messages, isEmpty);
+      expect(controller.activeConversation, isNull);
+
+      await controller.send('second question');
+      final second = controller.activeConversationId!;
+      expect(second, isNot(first));
+      expect(controller.conversations, hasLength(2));
+      expect(controller.messages, hasLength(2));
+      expect(controller.messages.first.content, 'second question');
+
+      controller.openConversation(first);
+      expect(controller.messages, hasLength(2));
+      expect(controller.messages.first.content, 'first question');
+
+      // A follow-up send in the first conversation must not leak the
+      // second conversation's turns into the API history.
+      fake.queue.add('third reply');
+      await controller.send('back to first');
+      final lastRequest = fake.requests.last;
+      final userTurns =
+          lastRequest.where((m) => m.role == 'user').map((m) => m.content);
+      expect(userTurns, contains('first question'));
+      expect(userTurns, contains('back to first'));
+      expect(userTurns, isNot(contains('second question')));
+    });
+
+    test('rename and delete one conversation', () async {
+      final providers = await _seedProviders();
+      final fake = _FakeCoachClient()
+        ..queue.addAll(['r1', 'r2']);
+      final controller = _controller(providers, fake);
+      await controller.send('keep me');
+      final keep = controller.activeConversationId!;
+      controller.startNewChat();
+      await controller.send('drop me');
+      final drop = controller.activeConversationId!;
+
+      await controller.renameConversation(keep, 'Renamed');
+      expect(
+        controller.conversations.firstWhere((c) => c.id == keep).title,
+        'Renamed',
+      );
+
+      await controller.deleteConversation(drop);
+      expect(controller.conversations, hasLength(1));
+      expect(LocalStore.readCoachConversations(), hasLength(1));
+      expect(
+        LocalStore.readCoachMessages().where((m) => m.conversationId == drop),
+        isEmpty,
+      );
+      // Active fell back to the remaining conversation.
+      expect(controller.activeConversationId, keep);
+      expect(controller.messages.first.content, 'keep me');
+    });
+
+    test('deleteAllHistory wipes everything but keeps reports', () async {
+      final providers = await _seedProviders();
+      final fake = _FakeCoachClient()
+        ..queue.addAll(['r1', 'r2', 'brief']);
+      final controller = _controller(providers, fake);
+      await controller.send('one');
+      controller.startNewChat();
+      await controller.send('two');
+      await controller.generateBriefing();
+
+      await controller.deleteAllHistory();
+      expect(controller.conversations, isEmpty);
+      expect(controller.messages, isEmpty);
+      expect(LocalStore.readCoachConversations(), isEmpty);
+      expect(LocalStore.readCoachMessages(), isEmpty);
+      expect(controller.reports, isNotEmpty);
+    });
+
+    test('migration folds legacy single-thread messages into one conversation',
+        () async {
+      // Simulate pre-conversations rows: messages with no conversationId.
+      await LocalStore.writeCoachMessage(CoachChatMessage.create(
+        role: CoachChatMessage.roleUser,
+        content: 'old question',
+        createdAtMs: 1,
+        localDate: _todayKey,
+      ));
+      await LocalStore.writeCoachMessage(CoachChatMessage.create(
+        role: CoachChatMessage.roleAssistant,
+        content: 'old answer',
+        createdAtMs: 2,
+        localDate: _todayKey,
+      ));
+
+      await LocalStore.migrateCoachConversations();
+
+      final conversations = LocalStore.readCoachConversations();
+      expect(conversations, hasLength(1));
+      expect(conversations.single.title, 'old question');
+      final messages = LocalStore.readCoachMessages();
+      expect(messages, hasLength(2));
+      expect(
+        messages.every((m) => m.conversationId == conversations.single.id),
+        isTrue,
+      );
+
+      // Idempotent — a second run changes nothing.
+      await LocalStore.migrateCoachConversations();
+      expect(LocalStore.readCoachConversations(), hasLength(1));
+
+      // The controller picks the migrated conversation up as active.
+      final providers = await _seedProviders();
+      final controller = _controller(providers, _FakeCoachClient());
+      expect(controller.conversations, hasLength(1));
+      expect(controller.activeConversationId, conversations.single.id);
+      expect(controller.messages, hasLength(2));
+    });
+
+    test('titleFromMessage collapses whitespace and truncates', () {
+      expect(
+        CoachConversation.titleFromMessage('  hello\n\n  world  '),
+        'hello world',
+      );
+      expect(CoachConversation.titleFromMessage('   '), '');
+      final long = CoachConversation.titleFromMessage('x' * 100);
+      expect(long.length, CoachConversation.maxTitleLength + 1);
+      expect(long.endsWith('…'), isTrue);
     });
   });
 }

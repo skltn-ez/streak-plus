@@ -5,9 +5,7 @@ import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/routing/app_navigator.dart';
-import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/utils/responsive.dart';
-import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_text_field.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
@@ -64,10 +62,30 @@ class _CoachChatViewState extends State<CoachChatView> {
   final _scroll = ScrollController();
 
   @override
+  void initState() {
+    super.initState();
+    // plus: consume a pending "open this conversation" request from the
+    // settings Chat history list (survives until the Coach segment is
+    // built, so it also works on first visit).
+    CoachChatController.openConversationRequest.addListener(_consumeOpen);
+    _consumeOpen();
+  }
+
+  @override
   void dispose() {
+    CoachChatController.openConversationRequest
+        .removeListener(_consumeOpen);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _consumeOpen() {
+    final request = CoachChatController.openConversationRequest;
+    final id = request.value;
+    if (id == null) return;
+    request.value = null;
+    widget.controller.openConversation(id);
   }
 
   void _jumpToEnd() {
@@ -85,22 +103,6 @@ class _CoachChatViewState extends State<CoachChatView> {
     _jumpToEnd();
   }
 
-  Future<void> _clearHistory() async {
-    final l10n = context.l10n;
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: l10n.plus_coach_history,
-      message: l10n.plus_coach_clear_history_confirm,
-      confirmLabel: l10n.plus_coach_clear_history,
-      icon: LucideIcons.trash2,
-    );
-    if (confirmed != true || !mounted) return;
-    await widget.controller.clearHistory();
-    if (mounted) {
-      AppSnackbar.success(context, l10n.plus_coach_history_cleared);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -109,6 +111,12 @@ class _CoachChatViewState extends State<CoachChatView> {
         .watch<CoachProvidersController>()
         .coachSettings
         .coachName;
+    // plus: the header names the ACTIVE conversation; a fresh chat shows
+    // the generic label until the first message titles it.
+    final conversationTitle = controller.activeConversation?.title ?? '';
+    final headerTitle = conversationTitle.isNotEmpty
+        ? conversationTitle
+        : l10n.plus_coach_new_chat;
 
     return ListenableBuilder(
       listenable: controller,
@@ -137,19 +145,19 @@ class _CoachChatViewState extends State<CoachChatView> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      name,
+                      headerTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: sheetHeadingStyle(context, size: 15),
                     ),
                   ),
                   IconButton(
-                    tooltip: l10n.plus_coach_clear_history,
-                    icon: const Icon(LucideIcons.trash2, size: 18),
+                    tooltip: l10n.plus_coach_new_chat,
+                    icon: const Icon(LucideIcons.messageSquarePlus, size: 18),
                     visualDensity: VisualDensity.compact,
-                    onPressed: controller.messages.isEmpty
+                    onPressed: controller.isSending
                         ? null
-                        : _clearHistory,
+                        : controller.startNewChat,
                   ),
                 ],
               ),

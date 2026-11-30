@@ -2249,5 +2249,20 @@
   "plus_coach_suggestion_accept": "Apply from tomorrow",
   "plus_coach_suggestion_decline": "Not now",
   "plus_coach_suggestion_applied": "Target updated from tomorrow",
-  "plus_coach_suggestion_rejected": "Suggestion ignored"
+  "plus_coach_suggestion_rejected": "Suggestion ignored",
+  "plus_coach_new_chat": "New chat",
+  "plus_coach_chat_history": "Chat history",
+  "plus_coach_no_chats": "No conversations yet",
+  "plus_coach_messages_count": "{count} messages",
+  "@plus_coach_messages_count": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "plus_coach_rename": "Rename",
+  "plus_coach_rename_title": "Rename conversation",
+  "plus_coach_delete_conversation": "Delete conversation",
+  "plus_coach_delete_conversation_confirm": "Delete this conversation and its messages? This cannot be undone.",
+  "plus_coach_delete_all_history": "Delete all history",
+  "plus_coach_delete_all_confirm": "Delete all coach conversations and messages? This cannot be undone."
 }

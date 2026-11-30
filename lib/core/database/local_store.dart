@@ -29,6 +29,7 @@ import 'package:streak/features/wallet/data/wallet_transaction.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
 // plus: phase 4 coach (lane U)
+import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
 
@@ -61,6 +62,8 @@ class LocalStore {
   // plus: phase 4 coach (lane U) — chat history + briefing cache
   static const _plusCoachMessagesBox = 'plus_coach_messages';
   static const _plusCoachReportsBox = 'plus_coach_reports';
+  // plus: coach conversations (multi-chat follow-up)
+  static const _plusCoachConversationsBox = 'plus_coach_conversations';
   static const _plusProfileKey = 'profile';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
@@ -96,6 +99,8 @@ class LocalStore {
   // plus: phase 4 coach (lane U)
   static late Box _plusCoachMessages;
   static late Box _plusCoachReports;
+  // plus: coach conversations (multi-chat follow-up)
+  static late Box _plusCoachConversations;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -275,8 +280,14 @@ class LocalStore {
     // plus: phase 4 coach (lane U)
     _plusCoachMessages = await Hive.openBox(_plusCoachMessagesBox);
     _plusCoachReports = await Hive.openBox(_plusCoachReportsBox);
+    // plus: coach conversations (multi-chat follow-up)
+    _plusCoachConversations =
+        await Hive.openBox(_plusCoachConversationsBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
+    // plus: fold pre-conversations single-thread history into one
+    // conversation — idempotent, safe to run on every start.
+    await migrateCoachConversations();
   }
 
   static Future<void> _followMove(String from) async {
@@ -308,6 +319,8 @@ class LocalStore {
       // plus: phase 4 coach (lane U)
       _plusCoachMessages,
       _plusCoachReports,
+      // plus: coach conversations (multi-chat follow-up)
+      _plusCoachConversations,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -985,6 +998,119 @@ class LocalStore {
     await _removed(ids);
   }
 
+  // plus: coach conversations (multi-chat follow-up) — same contract:
+  // tolerant readers, _touch on writes, _removed on deletes.
+
+  static List<CoachConversation> readCoachConversations() {
+    final result = <CoachConversation>[];
+    for (final raw in _plusCoachConversations.values) {
+      try {
+        result.add(CoachConversation.fromMap(
+            Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable coach conversation: $e');
+      }
+    }
+    return result;
+  }
+
+  static CoachConversation? coachConversation(String id) {
+    try {
+      final raw = _plusCoachConversations.get(id);
+      return raw is Map
+          ? CoachConversation.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeCoachConversation(
+      CoachConversation conversation) async {
+    await _plusCoachConversations
+        .put(conversation.id, conversation.toMap());
+    await _touch([conversation.id]);
+  }
+
+  static Future<void> writeCoachConversations(
+      Iterable<CoachConversation> conversations) async {
+    await _plusCoachConversations.putAll(
+        {for (final c in conversations) c.id: c.toMap()});
+    await _touch(conversations.map((c) => c.id));
+  }
+
+  static Future<void> removeCoachConversation(String id) async {
+    await _plusCoachConversations.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeCoachConversations(Iterable<String> ids) async {
+    await _plusCoachConversations.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  /// plus: folds pre-conversations history into conversations. Rows
+  /// written before `conversationId` existed get assigned: all orphan
+  /// messages join ONE migrated conversation titled from the first user
+  /// message; messages pointing at a conversation id with no record get
+  /// a record synthesized the same way (sync can deliver messages before
+  /// their conversation). Idempotent — safe on every start and after
+  /// folder-sync merges.
+  static Future<void> migrateCoachConversations() async {
+    final messages = readCoachMessages();
+    final orphans = [
+      for (final m in messages)
+        if (m.conversationId.isEmpty) m,
+    ];
+    final known = {
+      for (final c in readCoachConversations()) c.id,
+    };
+    final missing = <String>{
+      for (final m in messages)
+        if (m.conversationId.isNotEmpty && !known.contains(m.conversationId))
+          m.conversationId,
+    };
+
+    if (orphans.isEmpty && missing.isEmpty) return;
+
+    Future<CoachConversation> synthesize(
+        Iterable<CoachChatMessage> group) async {
+      final sorted = group.toList()
+        ..sort((a, b) {
+          final byTime = a.createdAtMs.compareTo(b.createdAtMs);
+          return byTime != 0 ? byTime : a.id.compareTo(b.id);
+        });
+      final firstUser = sorted.firstWhere(
+        (m) => m.isUser,
+        orElse: () => sorted.first,
+      );
+      final newest = sorted.last;
+      final conversation = CoachConversation.create(
+        title: CoachConversation.titleFromMessage(firstUser.content),
+        createdAtMs: sorted.first.createdAtMs,
+        updatedAtMs: newest.createdAtMs,
+      );
+      await writeCoachConversation(conversation);
+      return conversation;
+    }
+
+    String? migratedId;
+    if (orphans.isNotEmpty) {
+      final conversation = await synthesize(orphans);
+      migratedId = conversation.id;
+      await writeCoachMessages([
+        for (final m in orphans) m.copyWith(conversationId: migratedId),
+      ]);
+    }
+    for (final convId in missing) {
+      final group = [
+        for (final m in messages)
+          if (m.conversationId == convId) m,
+      ];
+      await synthesize(group);
+    }
+  }
+
   static List<FocusSession> readFocusSessions() {
     final result = <FocusSession>[];
     for (final raw in _focus.values) {
@@ -1223,6 +1349,8 @@ class LocalStore {
     // plus: phase 4 coach (lane U)
     await _plusCoachMessages.clear();
     await _plusCoachReports.clear();
+    // plus: coach conversations (multi-chat follow-up)
+    await _plusCoachConversations.clear();
     await _categories.clear();
   }
 
@@ -1251,6 +1379,8 @@ class LocalStore {
     // plus: phase 4 coach (lane U)
     await _plusCoachMessages.clear();
     await _plusCoachReports.clear();
+    // plus: coach conversations (multi-chat follow-up)
+    await _plusCoachConversations.clear();
     await _categories.clear();
     await _settings.clear();
     _changes = null;

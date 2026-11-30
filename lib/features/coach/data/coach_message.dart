@@ -24,6 +24,7 @@ class CoachChatMessage {
     required this.content,
     required this.createdAtMs,
     required this.localDate,
+    this.conversationId = '',
     this.incomplete = false,
     this.errorKind,
     this.errorStatus,
@@ -46,6 +47,11 @@ class CoachChatMessage {
   /// 'YYYY-MM-DD' stored at creation.
   final String localDate;
 
+  /// Owning [CoachConversation] id. Empty only on rows written before
+  /// conversations existed — `LocalStore.migrateCoachConversations`
+  /// assigns them to a single migrated conversation.
+  final String conversationId;
+
   /// True when the reply was cut off (stream ended without [DONE] or the
   /// user stopped mid-flight and partial text was kept).
   final bool incomplete;
@@ -66,6 +72,7 @@ class CoachChatMessage {
 
   CoachChatMessage copyWith({
     String? content,
+    String? conversationId,
     bool? incomplete,
     String? errorKind,
     int? errorStatus,
@@ -78,6 +85,7 @@ class CoachChatMessage {
         content: content ?? this.content,
         createdAtMs: createdAtMs,
         localDate: localDate,
+        conversationId: conversationId ?? this.conversationId,
         incomplete: incomplete ?? this.incomplete,
         errorKind: clearError ? null : (errorKind ?? this.errorKind),
         errorStatus: clearError ? null : (errorStatus ?? this.errorStatus),
@@ -90,6 +98,7 @@ class CoachChatMessage {
     required String role,
     required String content,
     required String localDate,
+    String conversationId = '',
     int? createdAtMs,
     bool incomplete = false,
     String? errorKind,
@@ -102,6 +111,7 @@ class CoachChatMessage {
         content: content,
         createdAtMs: createdAtMs ?? DateTime.now().millisecondsSinceEpoch,
         localDate: localDate,
+        conversationId: conversationId,
         incomplete: incomplete,
         errorKind: errorKind,
         errorStatus: errorStatus,
@@ -114,6 +124,7 @@ class CoachChatMessage {
         'content': content,
         'createdAtMs': createdAtMs,
         'localDate': localDate,
+        'conversationId': conversationId,
         'incomplete': incomplete,
         'errorKind': errorKind,
         'errorStatus': errorStatus,
@@ -152,6 +163,9 @@ class CoachChatMessage {
       content: map['content'] is String ? map['content'] as String : '',
       createdAtMs: (map['createdAtMs'] as num?)?.toInt() ?? 0,
       localDate: field('localDate'),
+      conversationId: map['conversationId'] is String
+          ? map['conversationId'] as String
+          : '',
       incomplete: map['incomplete'] == true,
       errorKind: errorKind is String && errorKind.isNotEmpty ? errorKind : null,
       errorStatus: (map['errorStatus'] as num?)?.toInt(),

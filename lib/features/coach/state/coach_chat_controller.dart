@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/features/coach/data/coach_context.dart';
+import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
@@ -19,11 +20,14 @@ import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/wallet/state/wallet_controller.dart';
 import 'package:streak/services/plus/coach_client.dart';
 
-/// Owns the Streak+ coach conversation (Streak+ phase 4,
+/// Owns the Streak+ coach conversations (Streak+ phase 4,
 /// docs/plus/phase-coach.md §5–§8) and the daily-briefing cache.
 ///
-/// One shared instance backs the Coach segment and the Today briefing
-/// card — they all read/write the same `plus_coach_messages` history.
+/// The coach supports multiple conversations: [conversations] lists them
+/// newest-first, [activeConversationId] picks the one shown in
+/// Insights → Coach, and every stored message carries its
+/// `conversationId`. Pre-conversation single-thread history is folded
+/// into one conversation by `LocalStore.migrateCoachConversations`.
 /// The coach has no entry points outside Insights → Coach.
 ///
 /// Data flow per send: append the user message → snapshot the app
@@ -68,10 +72,14 @@ class CoachChatController extends ChangeNotifier {
     if (_persist) {
       _messages = LocalStore.readCoachMessages()..sort(_messageOrder);
       _reports = LocalStore.readCoachReports()..sort(_reportOrder);
+      _conversations = LocalStore.readCoachConversations()
+        ..sort(_conversationOrder);
     } else {
       _messages = [];
       _reports = [];
+      _conversations = [];
     }
+    _ensureActiveConversation();
   }
 
   final bool _persist;
@@ -87,6 +95,13 @@ class CoachChatController extends ChangeNotifier {
 
   late List<CoachChatMessage> _messages;
   late List<CoachReport> _reports;
+  late List<CoachConversation> _conversations;
+  String? _activeConversationId;
+
+  /// True after [startNewChat] until the next send/open — keeps
+  /// [reload] from snapping back to the latest conversation while the
+  /// user is looking at a fresh empty chat.
+  bool _freshChat = false;
 
   String? _streamingText;
   StringBuffer _stream = StringBuffer();
@@ -102,8 +117,38 @@ class CoachChatController extends ChangeNotifier {
 
   // ---- state --------------------------------------------------------------
 
-  /// Stored history, oldest first.
-  List<CoachChatMessage> get messages => List.unmodifiable(_messages);
+  /// Stored history across ALL conversations, oldest first — use
+  /// [messages] for the active thread.
+  List<CoachChatMessage> get allMessages =>
+      List.unmodifiable(_messages);
+
+  /// Messages of the active conversation, oldest first.
+  List<CoachChatMessage> get messages => List.unmodifiable([
+        for (final m in _messages)
+          if (m.conversationId == _activeConversationId) m,
+      ]);
+
+  /// All conversations, newest activity first.
+  List<CoachConversation> get conversations =>
+      List.unmodifiable(_conversations);
+
+  /// The conversation shown in Insights → Coach, or null for a fresh
+  /// unsent chat.
+  CoachConversation? get activeConversation {
+    final id = _activeConversationId;
+    if (id == null) return null;
+    for (final c in _conversations) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  String? get activeConversationId => _activeConversationId;
+
+  /// Message count for [conversationId] (history list subtitle).
+  int messageCountFor(String conversationId) => _messages
+      .where((m) => m.conversationId == conversationId)
+      .length;
 
   /// Live partial assistant text while a reply streams; null otherwise.
   String? get streamingText => _streamingText;
@@ -137,6 +182,28 @@ class CoachChatController extends ChangeNotifier {
 
   String get coachName => _providers?.coachSettings.coachName ?? 'Coach';
 
+  // ---- cross-screen open requests -----------------------------------------
+  // plus: the settings "Chat history" list calls [requestOpenConversation];
+  // the Insights SegmentPager consumes [insightsPageRequest] (a non-null
+  // page index → jump to that segment, then reset to null) and
+  // CoachChatView consumes [openConversationRequest] (select the
+  // conversation, then reset to null). Requests survive until consumed,
+  // so they also work when the target page is built afterwards.
+
+  /// Page index the Insights SegmentPager should jump to; null = none.
+  static final ValueNotifier<int?> insightsPageRequest = ValueNotifier(null);
+
+  /// Conversation id CoachChatView should select; null = none.
+  static final ValueNotifier<String?> openConversationRequest =
+      ValueNotifier(null);
+
+  /// plus: asks the app to show [conversationId] inside Insights → Coach.
+  /// The Coach segment is the second page of the Insights pager.
+  static void requestOpenConversation(String conversationId) {
+    openConversationRequest.value = conversationId;
+    insightsPageRequest.value = 1;
+  }
+
   // ---- disclosure gate (PLAN §9.7) ----------------------------------------
 
   /// Returns true when the first-use disclosure was already accepted (or
@@ -161,9 +228,95 @@ class CoachChatController extends ChangeNotifier {
 
   // ---- chat ----------------------------------------------------------------
 
+  /// Switches the visible thread to [conversationId] (read or continue).
+  /// Unknown ids are ignored. Does not create anything.
+  void openConversation(String conversationId) {
+    if (!_conversations.any((c) => c.id == conversationId)) return;
+    if (_activeConversationId == conversationId) return;
+    _activeConversationId = conversationId;
+    _freshChat = false;
+    _lastError = null;
+    _lastErrorStatus = null;
+    notifyListeners();
+  }
+
+  /// Shows a fresh empty chat; the next [send] creates a new
+  /// conversation titled from the first user message.
+  void startNewChat() {
+    if (_activeConversationId == null && _freshChat) return;
+    _activeConversationId = null;
+    _freshChat = true;
+    _lastError = null;
+    _lastErrorStatus = null;
+    notifyListeners();
+  }
+
+  /// Renames [conversationId]; a blank title is ignored (titles are
+  /// never empty in practice — auto-derived or user-set).
+  Future<void> renameConversation(String conversationId, String title) async {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    final index = _conversations.indexWhere((c) => c.id == conversationId);
+    if (index < 0) return;
+    final updated = _conversations[index].copyWith(title: trimmed);
+    _conversations[index] = updated;
+    _conversations.sort(_conversationOrder);
+    notifyListeners();
+    if (_persist) await LocalStore.writeCoachConversation(updated);
+  }
+
+  /// Deletes one conversation and every message in it. When it was the
+  /// active thread the view falls back to the newest remaining
+  /// conversation (or a fresh chat when none is left).
+  Future<void> deleteConversation(String conversationId) async {
+    final doomed = [
+      for (final m in _messages)
+        if (m.conversationId == conversationId) m.id,
+    ];
+    _conversations.removeWhere((c) => c.id == conversationId);
+    _messages.removeWhere((m) => m.conversationId == conversationId);
+    if (_activeConversationId == conversationId) {
+      _activeConversationId = null;
+      _freshChat = false;
+      _ensureActiveConversation();
+    }
+    _lastError = null;
+    _lastErrorStatus = null;
+    notifyListeners();
+    if (!_persist) return;
+    await LocalStore.removeCoachConversation(conversationId);
+    if (doomed.isNotEmpty) {
+      await LocalStore.removeCoachMessages(doomed);
+    }
+  }
+
+  /// Deletes ALL conversations and their messages (the settings
+  /// "Delete all history" action). Reports are NOT touched — they are
+  /// cached briefings, not conversation.
+  Future<void> deleteAllHistory() async {
+    final messageIds = [for (final m in _messages) m.id];
+    final conversationIds = [for (final c in _conversations) c.id];
+    _messages.clear();
+    _conversations.clear();
+    _activeConversationId = null;
+    _freshChat = true;
+    _lastError = null;
+    _lastErrorStatus = null;
+    notifyListeners();
+    if (!_persist) return;
+    if (conversationIds.isNotEmpty) {
+      await LocalStore.removeCoachConversations(conversationIds);
+    }
+    if (messageIds.isNotEmpty) {
+      await LocalStore.removeCoachMessages(messageIds);
+    }
+  }
+
   /// Appends [text] as a user message and dispatches it to the provider.
-  /// Returns false when nothing was sent (empty, busy, no provider or
-  /// disclosure pending — check [awaitingDisclosure]).
+  /// The first send of a fresh chat creates the conversation (title from
+  /// the message itself — no extra AI call). Returns false when nothing
+  /// was sent (empty, busy, no provider or disclosure pending — check
+  /// [awaitingDisclosure]).
   Future<bool> send(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _isSending) return false;
@@ -175,10 +328,13 @@ class CoachChatController extends ChangeNotifier {
     _awaitingDisclosure = false;
     if (activeProvider == null) return false;
 
+    final conversationId = await _conversationForSend(trimmed);
+
     final user = CoachChatMessage.create(
       role: CoachChatMessage.roleUser,
       content: trimmed,
       localDate: _todayKey(),
+      conversationId: conversationId,
     );
     _messages.add(user);
     _messages.sort(_messageOrder);
@@ -188,21 +344,85 @@ class CoachChatController extends ChangeNotifier {
     return true;
   }
 
-  /// Resends the last user message after a failure or an incomplete
-  /// reply: drops the trailing assistant placeholder, then dispatches
-  /// the same text again (no duplicate user bubble).
+  /// The conversation a send belongs to: the active one, or a newly
+  /// created one titled from [firstText].
+  Future<String> _conversationForSend(String firstText) async {
+    final active = _activeConversationId;
+    if (active != null &&
+        _conversations.any((c) => c.id == active)) {
+      await _bumpConversation(active);
+      return active;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final conversation = CoachConversation.create(
+      title: CoachConversation.titleFromMessage(firstText),
+      createdAtMs: now,
+      updatedAtMs: now,
+    );
+    _conversations.add(conversation);
+    _conversations.sort(_conversationOrder);
+    _activeConversationId = conversation.id;
+    _freshChat = false;
+    notifyListeners();
+    if (_persist) {
+      await LocalStore.writeCoachConversation(conversation);
+    }
+    return conversation.id;
+  }
+
+  /// Refreshes a conversation's [CoachConversation.updatedAtMs] so the
+  /// history list sorts by last activity.
+  Future<void> _bumpConversation(String conversationId) async {
+    final index = _conversations.indexWhere((c) => c.id == conversationId);
+    if (index < 0) return;
+    final updated = _conversations[index].copyWith(
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _conversations[index] = updated;
+    _conversations.sort(_conversationOrder);
+    notifyListeners();
+    if (_persist) await LocalStore.writeCoachConversation(updated);
+  }
+
+  /// Picks the newest conversation when none is active (first load,
+  /// after deletes). A fresh chat ([startNewChat]) stays empty until the
+  /// next send creates its conversation.
+  void _ensureActiveConversation() {
+    if (_freshChat) return;
+    final active = _activeConversationId;
+    if (active != null && _conversations.any((c) => c.id == active)) {
+      return;
+    }
+    _activeConversationId =
+        _conversations.isEmpty ? null : _conversations.first.id;
+  }
+
+  /// Resends the last user message of the ACTIVE conversation after a
+  /// failure or an incomplete reply: drops the trailing assistant
+  /// placeholder, then dispatches the same text again (no duplicate
+  /// user bubble).
   Future<void> retry() async {
     if (_isSending) return;
+    final convId = _activeConversationId;
     var index = -1;
     for (var i = _messages.length - 1; i >= 0; i--) {
-      if (_messages[i].isUser) {
+      final m = _messages[i];
+      if (m.isUser && m.conversationId == convId) {
         index = i;
         break;
       }
     }
     if (index < 0) return;
-    final doomed = _messages.sublist(index + 1);
-    _messages.removeRange(index + 1, _messages.length);
+    // Only drop trailing turns of the SAME conversation.
+    var end = _messages.length;
+    for (var i = index + 1; i < _messages.length; i++) {
+      if (_messages[i].conversationId != convId) {
+        end = i;
+        break;
+      }
+    }
+    final doomed = _messages.sublist(index + 1, end);
+    _messages.removeRange(index + 1, end);
     if (_persist) {
       for (final message in doomed) {
         await LocalStore.removeCoachMessage(message.id);
@@ -217,19 +437,6 @@ class CoachChatController extends ChangeNotifier {
   void stop() {
     if (!_isSending) return;
     _stopped = true;
-  }
-
-  /// Deletes every stored chat message (confirm is the UI's job). Reports
-  /// are NOT touched — they are cached briefings, not conversation.
-  Future<void> clearHistory() async {
-    final ids = [for (final m in _messages) m.id];
-    _messages.clear();
-    _lastError = null;
-    _lastErrorStatus = null;
-    notifyListeners();
-    if (_persist && ids.isNotEmpty) {
-      await LocalStore.removeCoachMessages(ids);
-    }
   }
 
   /// Marks one pending suggestion accepted and applies it through the
@@ -388,13 +595,16 @@ class CoachChatController extends ChangeNotifier {
     }
   }
 
-  /// Reloads messages + reports from the store (e.g. after folder sync).
-  /// No-op for ephemeral (sheet) controllers.
+  /// Reloads messages, reports and conversations from the store (e.g.
+  /// after folder sync). No-op for ephemeral controllers.
   void reload() {
     if (!_persist) return;
     _messages = LocalStore.readCoachMessages()..sort(_messageOrder);
     _reports = LocalStore.readCoachReports()..sort(_reportOrder);
+    _conversations = LocalStore.readCoachConversations()
+      ..sort(_conversationOrder);
     _lastError = null;
+    _ensureActiveConversation();
     notifyListeners();
   }
 
@@ -432,16 +642,16 @@ class CoachChatController extends ChangeNotifier {
       );
       if (generation != _generation) return;
       if (_stopped) {
-        await _finishPartial();
+        await _finishPartial(user.conversationId);
       } else {
-        await _finishReply(reply.text, reply.incomplete);
+        await _finishReply(reply.text, reply.incomplete, user.conversationId);
       }
     } on CoachException catch (e) {
       if (generation != _generation) return;
-      await _fail(e.kind, e.statusCode);
+      await _fail(e.kind, e.statusCode, user.conversationId);
     } catch (_) {
       if (generation != _generation) return;
-      await _fail(CoachErrorKind.generic);
+      await _fail(CoachErrorKind.generic, null, user.conversationId);
     }
   }
 
@@ -458,14 +668,16 @@ class CoachChatController extends ChangeNotifier {
             'Context JSON: $contextJson',
       );
 
-  /// Stored turns mapped back to API roles, bounded to the most recent
-  /// [_historyLimit]. Error placeholders and empty/system rows are
-  /// skipped — they are UI state, not conversation.
+  /// Stored turns of the ACTIVE conversation mapped back to API roles,
+  /// bounded to the most recent [_historyLimit]. Error placeholders and
+  /// empty/system rows are skipped — they are UI state, not conversation.
   List<CoachMessage> _historyForApi({String? excludeId}) {
+    final convId = _activeConversationId;
     final out = <CoachMessage>[];
     final usable = _messages
         .where((m) =>
             m.id != excludeId &&
+            m.conversationId == convId &&
             m.errorKind == null &&
             m.content.trim().isNotEmpty &&
             (m.isUser || m.isAssistant))
@@ -483,7 +695,11 @@ class CoachChatController extends ChangeNotifier {
 
   static const _historyLimit = 40;
 
-  Future<void> _finishReply(String raw, bool incomplete) async {
+  Future<void> _finishReply(
+    String raw,
+    bool incomplete,
+    String conversationId,
+  ) async {
     final parsed = parseCoachJson(
       raw,
       currentCalories: _fuel?.currentTarget?.calories,
@@ -499,16 +715,22 @@ class CoachChatController extends ChangeNotifier {
       content: content,
       incomplete: incomplete,
       suggestions: suggestions,
+      conversationId: conversationId,
     );
   }
 
-  Future<void> _finishPartial() => _appendAssistant(
+  Future<void> _finishPartial(String conversationId) => _appendAssistant(
         content: _stream.toString(),
         incomplete: true,
         suggestions: const [],
+        conversationId: conversationId,
       );
 
-  Future<void> _fail(CoachErrorKind kind, [int? statusCode]) async {
+  Future<void> _fail(
+    CoachErrorKind kind, [
+    int? statusCode,
+    String conversationId = '',
+  ]) async {
     _lastError = kind;
     _lastErrorStatus = statusCode;
     await _appendAssistant(
@@ -517,6 +739,7 @@ class CoachChatController extends ChangeNotifier {
       suggestions: const [],
       errorKind: kind.name,
       errorStatus: statusCode,
+      conversationId: conversationId,
     );
   }
 
@@ -524,6 +747,7 @@ class CoachChatController extends ChangeNotifier {
     required String content,
     required bool incomplete,
     required List<Map<String, Object?>> suggestions,
+    String conversationId = '',
     String? errorKind,
     int? errorStatus,
   }) async {
@@ -531,6 +755,7 @@ class CoachChatController extends ChangeNotifier {
       role: CoachChatMessage.roleAssistant,
       content: content,
       localDate: _todayKey(),
+      conversationId: conversationId,
       incomplete: incomplete,
       errorKind: errorKind,
       errorStatus: errorStatus,
@@ -689,6 +914,12 @@ class CoachChatController extends ChangeNotifier {
   static int _messageOrder(CoachChatMessage a, CoachChatMessage b) {
     final byTime = a.createdAtMs.compareTo(b.createdAtMs);
     return byTime != 0 ? byTime : a.id.compareTo(b.id);
+  }
+
+  /// Newest activity first; id breaks ties deterministically.
+  static int _conversationOrder(CoachConversation a, CoachConversation b) {
+    final byTime = b.updatedAtMs.compareTo(a.updatedAtMs);
+    return byTime != 0 ? byTime : b.id.compareTo(a.id);
   }
 
   static int _reportOrder(CoachReport a, CoachReport b) {
