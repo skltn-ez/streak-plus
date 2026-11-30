@@ -12,6 +12,7 @@ class SegmentPager extends StatefulWidget {
     required this.children,
     required this.headerBuilder,
     this.initialIndex = 0,
+    this.pageRequest,
   });
 
   /// One page per segment, in selector order.
@@ -29,6 +30,11 @@ class SegmentPager extends StatefulWidget {
 
   final int initialIndex;
 
+  /// plus: external jump requests — a non-null value is a page index to
+  /// switch to; the pager resets it to null once consumed (requests
+  /// survive until the pager exists, so they also work on first build).
+  final ValueNotifier<int?>? pageRequest;
+
   @override
   State<SegmentPager> createState() => _SegmentPagerState();
 }
@@ -45,6 +51,27 @@ class _SegmentPagerState extends State<SegmentPager> {
     _fraction = _index.toDouble();
     _controller = PageController(initialPage: _index);
     _controller.addListener(_sync);
+    widget.pageRequest?.addListener(_consumePageRequest);
+    // plus: a request may have arrived before this pager was built.
+    _consumePageRequest();
+  }
+
+  void _consumePageRequest() {
+    final request = widget.pageRequest;
+    if (request == null) return;
+    final page = request.value;
+    if (page == null) return;
+    request.value = null;
+    void go() {
+      if (!mounted || !_controller.hasClients) return;
+      _select(page);
+    }
+
+    if (_controller.hasClients) {
+      go();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => go());
+    }
   }
 
   int get _count => widget.children.length;
@@ -90,6 +117,7 @@ class _SegmentPagerState extends State<SegmentPager> {
 
   @override
   void dispose() {
+    widget.pageRequest?.removeListener(_consumePageRequest);
     _controller.dispose();
     super.dispose();
   }

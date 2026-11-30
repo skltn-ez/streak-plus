@@ -13,8 +13,12 @@ import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_text_field.dart';
 import 'package:streak/core/widgets/section_label.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
+import 'package:intl/intl.dart';
+import 'package:streak/app/home_shell.dart';
+import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
+import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
 import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
@@ -97,6 +101,12 @@ class _CoachSettingsView extends StatelessWidget {
         SectionLabel(context.l10n.plus_coach_providers),
         const SizedBox(height: 8),
         const _ProvidersSection(),
+        const SizedBox(height: 18),
+        // plus: multi-chat follow-up — conversation list with
+        // rename/delete; tapping one opens it in Insights → Coach.
+        SectionLabel(context.l10n.plus_coach_chat_history),
+        const SizedBox(height: 8),
+        const _HistorySection(),
       ];
 }
 
@@ -706,6 +716,331 @@ class _ApiKeyField extends StatelessWidget {
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat history — conversation list (plus: multi-chat follow-up)
+// ---------------------------------------------------------------------------
+
+/// Ensures a [CoachChatController] is available for the history list —
+/// app-wide in production; a local instance backed by LocalStore in
+/// isolated tests (same fallback pattern as [CoachSettingsPage]).
+class _HistorySection extends StatelessWidget {
+  const _HistorySection();
+
+  @override
+  Widget build(BuildContext context) {
+    try {
+      context.read<CoachChatController>();
+      return const _HistoryList();
+    } on ProviderNotFoundException {
+      return ChangeNotifierProvider(
+        create: (c) => CoachChatController(
+          providers: c.read<CoachProvidersController>(),
+        ),
+        child: const _HistoryList(),
+      );
+    }
+  }
+}
+
+class _HistoryList extends StatelessWidget {
+  const _HistoryList();
+
+  Future<void> _rename(
+    BuildContext context,
+    CoachConversation conversation,
+    CoachChatController controller,
+  ) async {
+    final title = await showFuelSheet<String>(
+      context,
+      _RenameConversationSheet(initial: conversation.title),
+    );
+    if (title == null || title.trim().isEmpty || !context.mounted) return;
+    await controller.renameConversation(conversation.id, title);
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    CoachConversation conversation,
+    CoachChatController controller,
+  ) async {
+    final l10n = context.l10n;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: l10n.plus_coach_delete_conversation,
+      message: l10n.plus_coach_delete_conversation_confirm,
+      confirmLabel: l10n.delete,
+      icon: LucideIcons.trash2,
+    );
+    if (confirmed != true || !context.mounted) return;
+    await controller.deleteConversation(conversation.id);
+  }
+
+  Future<void> _actions(
+    BuildContext context,
+    CoachConversation conversation,
+    CoachChatController controller,
+  ) async {
+    final l10n = context.l10n;
+    final choice = await showFuelSheet<String>(
+      context,
+      _ConversationActionsSheet(
+        title: conversation.title.isEmpty
+            ? l10n.plus_coach_new_chat
+            : conversation.title,
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice == 'rename') {
+      await _rename(context, conversation, controller);
+    } else if (choice == 'delete') {
+      await _delete(context, conversation, controller);
+    }
+  }
+
+  Future<void> _deleteAll(
+    BuildContext context,
+    CoachChatController controller,
+  ) async {
+    final l10n = context.l10n;
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: l10n.plus_coach_delete_all_history,
+      message: l10n.plus_coach_delete_all_confirm,
+      confirmLabel: l10n.delete,
+      icon: LucideIcons.trash2,
+    );
+    if (confirmed != true || !context.mounted) return;
+    await controller.deleteAllHistory();
+    if (context.mounted) {
+      AppSnackbar.success(context, l10n.plus_coach_history_cleared);
+    }
+  }
+
+  String _subtitle(BuildContext context, CoachConversation c, int count) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
+    final date = DateFormat.yMMMd(locale).format(
+      DateTime.fromMillisecondsSinceEpoch(c.updatedAtMs),
+    );
+    return '$date · ${l10n.plus_coach_messages_count(count)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final controller = context.watch<CoachChatController>();
+    final conversations = controller.conversations;
+
+    if (conversations.isEmpty) {
+      return FuelCard(
+        child: Row(
+          children: [
+            Icon(LucideIcons.messagesSquare,
+                size: 20, color: context.tokens.muted),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.plus_coach_no_chats,
+                style: sheetBodyStyle(
+                  context,
+                  size: 13,
+                  color: context.tokens.muted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final conversation in conversations)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Dismissible(
+              key: ValueKey('coach-conv-${conversation.id}'),
+              direction: DismissDirection.endToStart,
+              confirmDismiss: (_) => showAppConfirmDialog(
+                context,
+                title: context.l10n.plus_coach_delete_conversation,
+                message: context.l10n.plus_coach_delete_conversation_confirm,
+                confirmLabel: context.l10n.delete,
+                icon: LucideIcons.trash2,
+              ),
+              onDismissed: (_) =>
+                  controller.deleteConversation(conversation.id),
+              background: Container(
+                alignment: AlignmentDirectional.centerEnd,
+                padding: const EdgeInsetsDirectional.only(end: 20),
+                decoration: BoxDecoration(
+                  color: context.tokens.danger.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Icon(
+                  LucideIcons.trash2,
+                  color: context.tokens.danger,
+                  size: 20,
+                ),
+              ),
+              child: GestureDetector(
+                onLongPress: () =>
+                    _actions(context, conversation, controller),
+                child: FuelCard(
+                  onTap: () => HomeShell.openCoach(conversation.id),
+                  child: Row(
+                    children: [
+                      Icon(
+                        LucideIcons.messageSquare,
+                        size: 20,
+                        color: context.colors.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              conversation.title.isEmpty
+                                  ? l10n.plus_coach_new_chat
+                                  : conversation.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sheetOptionStyle(context),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _subtitle(
+                                context,
+                                conversation,
+                                controller.messageCountFor(conversation.id),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sheetBodyStyle(
+                                context,
+                                size: 12,
+                                color: context.tokens.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 18,
+                        color: context.tokens.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        FuelButton(
+          label: l10n.plus_coach_delete_all_history,
+          icon: LucideIcons.trash2,
+          tonal: true,
+          onPressed: () => _deleteAll(context, controller),
+        ),
+      ],
+    );
+  }
+}
+
+/// Long-press action sheet: rename or delete the conversation.
+class _ConversationActionsSheet extends StatelessWidget {
+  const _ConversationActionsSheet({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    Widget action(String value, IconData icon, String label) => ListTile(
+          leading: Icon(icon, size: 20, color: context.colors.primary),
+          title: Text(label, style: sheetOptionStyle(context)),
+          onTap: () => Navigator.of(context).pop(value),
+        );
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sheetHeadingStyle(context, size: 15),
+              ),
+            ),
+          ),
+          action('rename', LucideIcons.pencil, l10n.plus_coach_rename),
+          action('delete', LucideIcons.trash2,
+              l10n.plus_coach_delete_conversation),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rename sheet — pops with the trimmed new title (null on cancel).
+class _RenameConversationSheet extends StatefulWidget {
+  const _RenameConversationSheet({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_RenameConversationSheet> createState() =>
+      _RenameConversationSheetState();
+}
+
+class _RenameConversationSheetState
+    extends State<_RenameConversationSheet> {
+  late final TextEditingController _title;
+
+  @override
+  void initState() {
+    super.initState();
+    _title = TextEditingController(text: widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final value = _title.text.trim();
+    if (value.isEmpty) return;
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FuelSheetScaffold(
+      title: l10n.plus_coach_rename_title,
+      icon: LucideIcons.pencil,
+      saveLabel: l10n.save,
+      onSave: _save,
+      children: [
+        AppTextField(
+          controller: _title,
+          hint: l10n.plus_coach_new_chat,
+          maxLines: 1,
+        ),
+      ],
     );
   }
 }

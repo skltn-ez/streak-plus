@@ -37,6 +37,7 @@ import 'package:streak/core/extensions/color_extensions.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/features/coach/pages/coach_chat_page.dart';
+import 'package:streak/features/coach/state/coach_chat_controller.dart';
 
 class StatisticsPage extends StatefulWidget {
   const StatisticsPage({super.key});
@@ -90,8 +91,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
         title: Text(context.l10n.statistics),
       ),
       // plus: phase 4 coach — Stats | Coach segments, swipeable like
-      // FuelPage/PlanPage.
+      // FuelPage/PlanPage; pageRequest lets the settings Chat history
+      // list jump straight to the Coach segment.
       body: SegmentPager(
+        pageRequest: CoachChatController.insightsPageRequest,
         children: [
           Stack(
         children: [

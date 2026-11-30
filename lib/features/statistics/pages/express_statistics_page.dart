@@ -22,6 +22,7 @@ import 'package:streak/core/widgets/stat_columns.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/features/coach/pages/coach_chat_page.dart';
+import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/focus/pages/focus_stats_page.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
@@ -93,7 +94,9 @@ class _ExpressStatisticsPageState extends State<ExpressStatisticsPage> {
       // plus: phase 4 coach — Stats | Coach segments, swipeable. The
       // existing ExpressTabs overview/activity structure stays inside
       // the Stats segment unchanged.
+      // plus: pageRequest lets the settings Chat history list jump to Coach.
       body: SegmentPager(
+        pageRequest: CoachChatController.insightsPageRequest,
         children: [
           Consumer<HabitsController>(
         builder: (context, controller, _) {

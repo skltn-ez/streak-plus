@@ -33,6 +33,8 @@ import 'package:streak/features/habits/pages/habit_details_page.dart';
 import 'package:streak/features/habits/pages/home_page.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/widgets/today_intro.dart';
+// plus: coach chat history deep-link
+import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/settings/pages/settings_page.dart';
 import 'package:streak/features/settings/settings_actions.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
@@ -64,6 +66,17 @@ class HomeShell extends StatefulWidget {
   }
 
   static void Function()? _openWalletTab;
+
+  // plus: settings → AI coach → Chat history taps land here: select the
+  // Insights tab; the pending open request makes the pager jump to the
+  // Coach segment and the chat view select the conversation.
+  static void openCoach(String conversationId) {
+    AppNavigator.key.currentState?.popUntil((route) => route.isFirst);
+    CoachChatController.requestOpenConversation(conversationId);
+    _openInsightsTab?.call();
+  }
+
+  static void Function()? _openInsightsTab;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -120,6 +133,8 @@ class _HomeShellState extends State<HomeShell>
     WidgetsBinding.instance.addObserver(this);
     // plus: route wallet-alert notification taps to the Wallet tab.
     HomeShell._openWalletTab = () => _select(_tabsNow, _Tab.wallet);
+    // plus: coach chat history deep-link.
+    HomeShell._openInsightsTab = () => _select(_tabsNow, _Tab.insights);
     NotificationService.onOpenWallet = HomeShell.openWallet;
     final focus = context.read<FocusController>();
     final habits = context.read<HabitsController>();
@@ -196,6 +211,7 @@ class _HomeShellState extends State<HomeShell>
       NotificationService.onOpenWallet = null;
     }
     HomeShell._openWalletTab = null;
+    HomeShell._openInsightsTab = null;
     _swap.dispose();
     _compact.dispose();
     WidgetsBinding.instance.removeObserver(this);
