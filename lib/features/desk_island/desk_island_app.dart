@@ -34,7 +34,8 @@ class DeskIslandApp extends StatelessWidget {
       settings.colorTheme,
     );
     return MaterialApp(
-      title: 'Streak',
+      // plus: the fork's app name.
+      title: 'Streak+',
       color: Colors.transparent,
       debugShowCheckedModeBanner: false,
       theme: theme.copyWith(

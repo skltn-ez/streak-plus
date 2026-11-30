@@ -289,7 +289,8 @@ class _Welcome extends StatelessWidget {
         Text(l10n.onb_kicker.toUpperCase(), style: _kicker(context)),
         const SizedBox(height: 6),
         Text(
-          'Streak',
+          // plus: the fork's app name.
+          'Streak+',
           style: TextStyle(
             fontSize: 46,
             height: 1,

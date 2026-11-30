@@ -940,7 +940,8 @@ class _RailBrand extends StatelessWidget {
           if (!compact) ...[
           const SizedBox(width: 10),
           Text(
-            'Streak',
+            // plus: the fork's app name.
+            'Streak+',
             style: settings.isExpressStyle
                 ? ExpressType.headline.at(
                     17,

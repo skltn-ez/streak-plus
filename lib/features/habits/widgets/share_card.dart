@@ -158,7 +158,8 @@ class _SharePageState extends State<SharePage> {
       if (!await Gal.hasAccess(toAlbum: true)) {
         await Gal.requestAccess(toAlbum: true);
       }
-      await Gal.putImageBytes(bytes, album: 'Streak');
+      // plus: the fork's app name.
+      await Gal.putImageBytes(bytes, album: 'Streak+');
       return true;
     }
     final path = await FilePicker.platform.saveFile(

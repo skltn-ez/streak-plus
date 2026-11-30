@@ -112,7 +112,8 @@ class ShareStatCard extends StatelessWidget {
                       ),
                       SizedBox(width: width * 0.025),
                       Text(
-                        'Streak',
+                        // plus: the fork's app name.
+                        'Streak+',
                         style: TextStyle(
                           fontFamily: 'PlayfairDisplay',
                           fontStyle: FontStyle.italic,
