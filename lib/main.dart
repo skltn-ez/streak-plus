@@ -18,6 +18,8 @@ import 'package:streak/features/desk_island/desk_island_host.dart';
 import 'package:streak/features/fuel/state/fuel_controller.dart';
 // plus: phase 2 nutrition
 import 'package:streak/features/fuel/state/nutrition_controller.dart';
+// plus: phase 2 seed foods
+import 'package:streak/features/fuel/data/seed_foods.dart';
 import 'package:streak/features/focus/pages/focus_page.dart';
 import 'package:streak/features/focus/state/focus_actions.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
@@ -114,6 +116,13 @@ Future<void> _startup() async {
     todos: LocalStore.readTodos(),
   );
   await FolderSync.pull();
+  // plus: phase 2 — seed the food library after sync so refreshed seed
+  // rows never race pulled user edits (userModified blocks refreshes).
+  try {
+    await applySeedFoods();
+  } catch (e) {
+    debugPrint('Seed food refresh failed: $e');
+  }
   unawaited(ImageCleanupService.run());
 
   NotificationService.onOpenHabit = _openHabit;
