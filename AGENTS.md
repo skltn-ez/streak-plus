@@ -92,6 +92,18 @@ does and adds fitness, nutrition, a wallet and an AI coach.
   briefing cards outside that segment).
 - No analytics, ads or tracking.
 
+## Live LLM tests
+- A disposable test provider is available ONLY via env vars `STREAKPLUS_LLM_BASE`,
+  `STREAKPLUS_LLM_MODEL`, `STREAKPLUS_LLM_KEY`.
+- Live integration tests live in `test/plus/coach_live_test.dart`, tagged `live`, and skip
+  themselves automatically when the env vars are missing. Run them with
+  `flutter test --tags live`; a normal `flutter test` must not need the key.
+- **NEVER** write the key into any file, test, fixture, log, report or commit message, and
+  never print it (mask as `sk-...last4`). Before every push run
+  `git grep -n "$env:STREAKPLUS_LLM_KEY"` (PowerShell) — if it matches anything, stop and
+  remove it.
+- Keep live calls minimal (a few short requests per run) to stay inside the free quota.
+
 ## Reference specs (read-only)
 `C:\dev\flightdeck\docs\` holds the previous app's proven specs: `PLAN.md`, `FEATURES-v1.1.md`,
 `FEATURES-v1.2.md`, `FEATURES-v1.3.md`, `COACH-PLAN.md`, `DATABASE.md`. Read them for behaviour and
