@@ -137,7 +137,7 @@ void main() {
       expect(find.byType(TodayWalletCard), findsOneWidget);
       expect(find.text('Calories left'), findsOneWidget);
       expect(find.text('Weight'), findsOneWidget);
-      expect(find.text('Left this month'), findsOneWidget);
+      expect(find.text('Budget left'), findsOneWidget);
       // 5000 budget − 1200 spent = 3800 → '3,800' with '1,200 of 5,000'.
       expect(find.text('3,800'), findsOneWidget);
       expect(find.text('1,200 of 5,000'), findsOneWidget);
@@ -153,7 +153,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(TodayWalletCard), findsOneWidget);
-      expect(find.text('Left this month'), findsOneWidget);
+      expect(find.text('Budget left'), findsOneWidget);
       expect(find.text('No budget set'), findsOneWidget);
     });
   });

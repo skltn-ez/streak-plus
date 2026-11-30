@@ -10,7 +10,7 @@ import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 import 'package:streak/features/wallet/pages/wallet_page.dart';
 import 'package:streak/features/wallet/state/wallet_controller.dart';
 
-/// plus: Today mini-card "Left this month" (phase-3 2x2 grid, spec §4).
+/// plus: Today mini-card "Budget left" (phase-3 2x2 grid, spec §4).
 ///
 /// Shows `monthlyBudget − this month's expenses` from [WalletController]
 /// for the current calendar month ([WalletController.monthKeyOf] of
@@ -51,37 +51,46 @@ class TodayWalletCard extends StatelessWidget {
     Color muted,
     int? left,
   ) {
+    // plus: stacked label-over-value so nothing truncates — the label
+    // wraps and the value shrinks to fit instead of ellipsizing, even
+    // at 1.3x font.
     return FuelCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       onTap: () => AppNavigator.push(const WalletPage()),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(LucideIcons.wallet, size: 16, color: scheme.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              left == null
-                  ? l10n.plus_wallet_no_budget_title
-                  : l10n.plus_wallet_left_this_month,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+          Row(
+            children: [
+              Icon(LucideIcons.wallet, size: 16, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  left == null
+                      ? l10n.plus_wallet_no_budget_title
+                      : l10n.plus_wallet_budget_left,
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
           if (left != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              WalletController.formatNpr(left),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                WalletController.formatNpr(left),
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
@@ -125,9 +134,7 @@ class TodayWalletCard extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  l10n.plus_wallet_left_this_month,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  l10n.plus_wallet_budget_left,
                   style: TextStyle(
                     color: muted,
                     fontSize: 13,
@@ -138,21 +145,22 @@ class TodayWalletCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
+          // plus: labels and values wrap/shrink — never ellipsized.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             note,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(color: muted, fontSize: 12.5),
           ),
         ],
