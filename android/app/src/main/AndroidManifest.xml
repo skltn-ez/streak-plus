@@ -15,6 +15,12 @@
          feature keeps working fully offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- plus: phase-calendar — device calendar provider (Google Calendar syncs
+         there). Requested at runtime only when the user enables Calendar in
+         Settings → Streak+ → Calendar. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+
     <!-- Keeps a running focus session alive and visible while the app is in the
          background. Started only while a session is running, stopped with it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
