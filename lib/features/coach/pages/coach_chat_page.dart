@@ -61,9 +61,16 @@ class _CoachChatViewState extends State<CoachChatView> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
+  // plus: keep the tail pinned while the composer grows or the keyboard
+  // opens — but never yank the list when the user scrolled up to read.
+  bool _stickToBottom = true;
+  double _lastInset = 0;
+
   @override
   void initState() {
     super.initState();
+    _input.addListener(_onInputChanged);
+    _scroll.addListener(_onScroll);
     // plus: consume a pending "open this conversation" request from the
     // settings Chat history list (survives until the Coach segment is
     // built, so it also works on first visit).
@@ -75,9 +82,22 @@ class _CoachChatViewState extends State<CoachChatView> {
   void dispose() {
     CoachChatController.openConversationRequest
         .removeListener(_consumeOpen);
+    _input.removeListener(_onInputChanged);
     _input.dispose();
+    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    _stickToBottom =
+        position.maxScrollExtent - position.pixels < 96;
+  }
+
+  void _onInputChanged() {
+    if (_stickToBottom) _jumpToEnd();
   }
 
   void _consumeOpen() {
@@ -91,6 +111,7 @@ class _CoachChatViewState extends State<CoachChatView> {
   void _jumpToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
+      _stickToBottom = true;
       _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });
   }
@@ -105,6 +126,12 @@ class _CoachChatViewState extends State<CoachChatView> {
 
   @override
   Widget build(BuildContext context) {
+    // plus: keyboard opening shrinks the viewport — keep the last message
+    // visible when the user was already at the tail.
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    if (inset > _lastInset && _stickToBottom) _jumpToEnd();
+    _lastInset = inset;
+
     final l10n = context.l10n;
     final controller = widget.controller;
     final name = context
@@ -194,30 +221,39 @@ class _CoachChatViewState extends State<CoachChatView> {
         messages.isEmpty && !controller.isSending && streaming == null;
 
     if (empty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                LucideIcons.sparkles,
-                size: 34,
-                color: context.colors.primary.withValues(alpha: 0.7),
+      // plus: centers when there's room, scrolls when the keyboard and
+      // briefing card squeeze the viewport.
+      return LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.sparkles,
+                      size: 34,
+                      color: context.colors.primary.withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.plus_coach_chat_empty_title,
+                      textAlign: TextAlign.center,
+                      style: sheetHeadingStyle(context, size: 17),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.plus_coach_chat_empty_sub,
+                      textAlign: TextAlign.center,
+                      style: sheetBodyStyle(context),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                l10n.plus_coach_chat_empty_title,
-                textAlign: TextAlign.center,
-                style: sheetHeadingStyle(context, size: 17),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l10n.plus_coach_chat_empty_sub,
-                textAlign: TextAlign.center,
-                style: sheetBodyStyle(context),
-              ),
-            ],
+            ),
           ),
         ),
       );
@@ -270,39 +306,48 @@ class _NoProvider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              LucideIcons.sparkles,
-              size: 34,
-              color: context.tokens.muted,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              l10n.plus_coach_no_provider_title,
-              textAlign: TextAlign.center,
-              style: sheetHeadingStyle(context, size: 17),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              l10n.plus_coach_no_provider_chat_sub,
-              textAlign: TextAlign.center,
-              style: sheetBodyStyle(context),
-            ),
-            const SizedBox(height: 14),
-            TextButton.icon(
-              onPressed: () => AppNavigator.push(const CoachSettingsPage()),
-              icon: const Icon(LucideIcons.settings, size: 16),
-              label: Text(l10n.plus_coach_open_settings),
-              style: TextButton.styleFrom(
-                foregroundColor: context.colors.primary,
+    // plus: same scrollable-center treatment as the chat empty state.
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    LucideIcons.sparkles,
+                    size: 34,
+                    color: context.tokens.muted,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.plus_coach_no_provider_title,
+                    textAlign: TextAlign.center,
+                    style: sheetHeadingStyle(context, size: 17),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.plus_coach_no_provider_chat_sub,
+                    textAlign: TextAlign.center,
+                    style: sheetBodyStyle(context),
+                  ),
+                  const SizedBox(height: 14),
+                  TextButton.icon(
+                    onPressed: () =>
+                        AppNavigator.push(const CoachSettingsPage()),
+                    icon: const Icon(LucideIcons.settings, size: 16),
+                    label: Text(l10n.plus_coach_open_settings),
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.colors.primary,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -332,13 +377,15 @@ class _Composer extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scheme = context.colors;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // plus: the tab bar floats ~88px above the gesture inset — the
+    // composer must end above it; with the keyboard open it rides the
+    // keyboard instead.
+    final bottom = keyboard > 0
+        ? keyboard + 10
+        : MediaQuery.viewPaddingOf(context).bottom + 88;
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        8,
-        16,
-        10 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, bottom),
       decoration: BoxDecoration(
         color: scheme.surface,
         border: Border(
@@ -352,7 +399,8 @@ class _Composer extends StatelessWidget {
             child: AppTextField(
               controller: controller,
               hint: hint,
-              maxLines: 4,
+              // plus: single line that grows to ~5 lines before scrolling.
+              maxLines: 5,
             ),
           ),
           const SizedBox(width: 8),

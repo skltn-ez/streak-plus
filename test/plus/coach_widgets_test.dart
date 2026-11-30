@@ -186,6 +186,54 @@ void main() {
       expect(find.text('Hello coach'), findsOneWidget);
       expect(find.text('Hi! How can I help?'), findsOneWidget);
     });
+
+    // plus: composer — grows to ~5 lines, send stays inside on the right,
+    // clears the floating nav bar and rides the keyboard.
+    testWidgets('composer clears the floating nav bar', (tester) async {
+      await tester.runAsync(_seedCoachProvider);
+      await pumpScreen(tester, const Scaffold(body: CoachChatPage()));
+
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.maxLines, 5);
+
+      final screenBottom =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      final send = find.widgetWithIcon(IconButton, LucideIcons.send);
+      // The nav bar floats up to ~76px + 12px offset above the bottom
+      // inset; the composer must end above it.
+      expect(
+        tester.getBottomRight(send).dy,
+        lessThan(screenBottom - 80),
+      );
+    });
+
+    testWidgets('composer rides the keyboard', (tester) async {
+      await tester.runAsync(_seedCoachProvider);
+      // plus: the home shell uses resizeToAvoidBottomInset: false — the
+      // composer lifts itself via viewInsets instead.
+      await pumpScreen(
+        tester,
+        const Scaffold(
+          resizeToAvoidBottomInset: false,
+          body: CoachChatPage(),
+        ),
+      );
+
+      final send = find.widgetWithIcon(IconButton, LucideIcons.send);
+      final before = tester.getBottomRight(send).dy;
+
+      tester.view.viewInsets =
+          FakeViewPadding(bottom: 400 * tester.view.devicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pump();
+
+      final screenBottom =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      final after = tester.getBottomRight(send).dy;
+      expect(after, lessThan(before - 300));
+      expect(after, greaterThan(screenBottom - 500));
+      expect(after, lessThan(screenBottom - 300));
+    });
   });
 
   // plus: phase 4 follow-up — the coach lives only in Insights → Coach;
