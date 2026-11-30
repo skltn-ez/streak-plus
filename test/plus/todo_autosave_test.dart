@@ -62,6 +62,10 @@ void main() {
     final todos = LocalStore.readTodos();
     expect(todos, hasLength(1));
     expect(todos.single.text, 'Buy milk');
+    // The store write can land a beat before _markSaved flips the
+    // indicator; give the real event loop another turn under load.
+    await settleIo(tester);
+    await tester.pumpAndSettle();
     expect(find.text('Saved'), findsOneWidget);
     await flushSync(tester);
   });
