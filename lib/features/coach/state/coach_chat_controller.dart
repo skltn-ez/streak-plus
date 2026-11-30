@@ -547,8 +547,8 @@ class CoachChatController extends ChangeNotifier {
             content: 'Write a short daily briefing for me based on the '
                 'context above — today\'s highlights, this week\'s '
                 'consistency, the weight trend and one or two suggested '
-                'next actions. Plain text, at most about 120 words, no '
-                'JSON.',
+                'next actions. Plain text, at most 4 short sentences '
+                '(~60 words), digits for all numbers, no JSON.',
           ),
         ],
         stream: false,

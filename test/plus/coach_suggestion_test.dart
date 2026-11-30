@@ -287,6 +287,11 @@ void main() {
         'unlogged',
         'weigh-in',
         'restriction',
+        // plus: brevity contract — short chat replies, tiny briefings,
+        // digits for numbers.
+        'concise',
+        'short sentences',
+        'digits',
       ]) {
         expect(p.toLowerCase(), contains(kw.toLowerCase()), reason: kw);
       }
