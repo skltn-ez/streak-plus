@@ -2041,5 +2041,92 @@
   "plus_calories_left": "Calories left",
   "plus_calories_left_empty": "Log meals to see what's left.",
   "plus_calories_left_no_target": "Set targets in Fuel to track calories.",
-  "plus_plan_meals": "Meals"
+  "plus_plan_meals": "Meals",
+  "plus_wallet": "Wallet",
+  "plus_wallet_left_this_month": "Left this month",
+  "plus_wallet_spent": "Spent",
+  "plus_wallet_income": "Income",
+  "plus_wallet_budget": "Monthly budget",
+  "plus_wallet_budget_of": "{spent} of {budget}",
+  "@plus_wallet_budget_of": {
+    "placeholders": {
+      "spent": { "type": "String" },
+      "budget": { "type": "String" }
+    }
+  },
+  "plus_wallet_no_budget_title": "No budget set",
+  "plus_wallet_no_budget_sub": "Set a monthly budget to see what's left.",
+  "plus_wallet_set_budget": "Set budget",
+  "plus_wallet_budget_saved": "Budget saved",
+  "plus_wallet_over_budget": "Over budget by {amount}",
+  "@plus_wallet_over_budget": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "plus_wallet_empty_title": "No transactions yet",
+  "plus_wallet_empty_sub": "Tap + to add your first expense or income.",
+  "plus_wallet_add_title": "Add transaction",
+  "plus_wallet_edit_title": "Edit transaction",
+  "plus_wallet_amount": "Amount",
+  "plus_wallet_expense": "Expense",
+  "plus_wallet_category": "Category",
+  "plus_wallet_note": "Note (optional)",
+  "plus_wallet_date": "Date",
+  "plus_wallet_date_future": "Pick today or an earlier date.",
+  "plus_wallet_delete_confirm": "Delete this transaction?",
+  "plus_wallet_deleted": "Transaction deleted",
+  "plus_wallet_saved": "Transaction saved",
+  "plus_wallet_manage_categories": "Manage categories",
+  "plus_wallet_cat_rename": "Rename",
+  "plus_wallet_cat_hide": "Hide",
+  "plus_wallet_cat_show": "Show",
+  "plus_wallet_cat_food": "Food",
+  "plus_wallet_cat_groceries": "Groceries",
+  "plus_wallet_cat_transport": "Transport",
+  "plus_wallet_cat_rent": "Rent",
+  "plus_wallet_cat_bills": "Bills",
+  "plus_wallet_cat_mobile_internet": "Mobile / Internet",
+  "plus_wallet_cat_shopping": "Shopping",
+  "plus_wallet_cat_health": "Health",
+  "plus_wallet_cat_education": "Education",
+  "plus_wallet_cat_entertainment": "Entertainment",
+  "plus_wallet_cat_family_gifts": "Family / Gifts",
+  "plus_wallet_cat_other": "Other",
+  "plus_wallet_cat_salary": "Salary",
+  "plus_wallet_cat_freelance": "Freelance",
+  "plus_wallet_cat_gift_in": "Gift",
+  "plus_wallet_cat_other_in": "Other income",
+  "plus_wallet_alerts": "Budget alerts",
+  "plus_wallet_alerts_sub": "Notify me at 80% and 100% of my monthly budget",
+  "plus_wallet_notif_80_title": "Budget 80% used",
+  "plus_wallet_notif_80_body": "{spent} of {budget} spent this month",
+  "@plus_wallet_notif_80_body": {
+    "placeholders": {
+      "spent": { "type": "String" },
+      "budget": { "type": "String" }
+    }
+  },
+  "plus_wallet_notif_100_title": "Budget reached",
+  "plus_wallet_notif_100_body": "You have spent your {budget} budget this month",
+  "@plus_wallet_notif_100_body": {
+    "placeholders": {
+      "budget": { "type": "String" }
+    }
+  },
+  "plus_wallet_spending_by_category": "Spending by category",
+  "plus_wallet_vs_last_month": "{percent}% vs last month",
+  "@plus_wallet_vs_last_month": {
+    "placeholders": {
+      "percent": { "type": "int" }
+    }
+  },
+  "plus_wallet_no_spending": "No spending recorded this month.",
+  "plus_wallet_income_group": "Income",
+  "plus_wallet_entries": "{count} entries",
+  "@plus_wallet_entries": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  }
 }
