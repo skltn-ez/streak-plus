@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
@@ -17,12 +18,24 @@ class ClassicNavBar extends StatefulWidget {
     required this.index,
     required this.onSelect,
     required this.compact,
+    this.onPreviewStart,
+    this.onPreview,
+    this.onPreviewEnd,
+    this.onPreviewCancel,
   });
 
   final List<ClassicNavItem> items;
   final int index;
   final ValueChanged<int> onSelect;
   final ValueListenable<bool> compact;
+
+  /// plus: slide-to-preview callbacks — the bar reports which tab the
+  /// finger is over while a horizontal drag is in flight, then whether
+  /// the drag committed or escaped vertically to cancel.
+  final VoidCallback? onPreviewStart;
+  final ValueChanged<int>? onPreview;
+  final VoidCallback? onPreviewEnd;
+  final VoidCallback? onPreviewCancel;
 
   @override
   State<ClassicNavBar> createState() => _ClassicNavBarState();
@@ -40,6 +53,15 @@ class _ClassicNavBarState extends State<ClassicNavBar>
   late final AnimationController _fold;
   double _slot = 72;
   double _height = _tall;
+
+  // plus: slide-to-preview state — shared by the horizontal drag and
+  // the long-press slide so both preview live.
+  bool _previewing = false;
+  int _previewStart = 0;
+  int _lastPreview = -1;
+  bool _offBar = false;
+
+  static const _escape = 48.0;
 
   @override
   void initState() {
@@ -69,7 +91,9 @@ class _ClassicNavBarState extends State<ClassicNavBar>
       oldWidget.compact.removeListener(_refold);
       widget.compact.addListener(_refold);
     }
-    if (widget.index != oldWidget.index && !_press.isForwardOrCompleted) {
+    if (widget.index != oldWidget.index &&
+        !_previewing &&
+        !_press.isForwardOrCompleted) {
       _glide(widget.index);
     }
   }
@@ -92,18 +116,80 @@ class _ClassicNavBarState extends State<ClassicNavBar>
 
   void _hold(LongPressStartDetails details) {
     _press.forward();
-    _lens.value = _at(details.localPosition);
+    _beginPreview();
+    _previewAt(details.localPosition);
   }
 
   void _drag(LongPressMoveUpdateDetails details) {
-    _lens.value = _at(details.localPosition);
+    _trackEscape(details.localPosition);
+    _previewAt(details.localPosition);
   }
 
   void _drop([LongPressEndDetails? _]) {
     _press.reverse();
+    if (_previewEnabled) {
+      _endPreview();
+      return;
+    }
     final target = _lens.value.round();
     _glide(target);
     if (target != widget.index) widget.onSelect(target);
+  }
+
+  // plus: a plain horizontal drag previews tabs live — the page under
+  // the finger slides in as the finger crosses each slot.
+  void _hDragStart(DragStartDetails details) {
+    _beginPreview();
+    _previewAt(details.localPosition);
+  }
+
+  void _hDragUpdate(DragUpdateDetails details) {
+    _trackEscape(details.localPosition);
+    _previewAt(details.localPosition);
+  }
+
+  void _hDragEnd(DragEndDetails _) => _endPreview();
+  void _hDragCancel() => _endPreview();
+
+  bool get _previewEnabled => widget.onPreview != null;
+
+  void _beginPreview() {
+    if (!_previewEnabled || _previewing) return;
+    _previewing = true;
+    _previewStart = widget.index;
+    _lastPreview = widget.index;
+    _offBar = false;
+    widget.onPreviewStart?.call();
+  }
+
+  void _previewAt(Offset local) {
+    _lens.value = _at(local);
+    if (!_previewing) return;
+    final target = _lens.value.round();
+    if (target != _lastPreview) {
+      _lastPreview = target;
+      HapticFeedback.selectionClick();
+      widget.onPreview?.call(target);
+    }
+  }
+
+  void _trackEscape(Offset local) {
+    _offBar = local.dy < -_escape;
+  }
+
+  void _endPreview() {
+    if (!_previewing) return;
+    _previewing = false;
+    final cancelled = _offBar;
+    _offBar = false;
+    _lastPreview = -1;
+    if (cancelled) {
+      widget.onPreviewCancel?.call();
+      _glide(_previewStart);
+    } else {
+      widget.onPreviewEnd?.call();
+      _glide(_lens.value.round());
+    }
   }
 
   void _tap(TapUpDetails details) {
@@ -149,6 +235,16 @@ class _ClassicNavBarState extends State<ClassicNavBar>
                 ..onLongPressMoveUpdate = _drag
                 ..onLongPressEnd = _drop
                 ..onLongPressCancel = _drop,
+            ),
+            HorizontalDragGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                    HorizontalDragGestureRecognizer>(
+              HorizontalDragGestureRecognizer.new,
+              (drag) => drag
+                ..onStart = _hDragStart
+                ..onUpdate = _hDragUpdate
+                ..onEnd = _hDragEnd
+                ..onCancel = _hDragCancel,
             ),
           },
           child: Container(

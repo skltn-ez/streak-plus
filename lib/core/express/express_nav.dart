@@ -1,4 +1,8 @@
+import 'dart:ui';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/express/express_motion.dart';
 import 'package:streak/core/express/express_type.dart';
@@ -16,24 +20,128 @@ class ExpressNavItem {
   final bool iconOnly;
 }
 
-class ExpressNavBar extends StatelessWidget {
+class ExpressNavBar extends StatefulWidget {
   const ExpressNavBar({
     super.key,
     required this.items,
     required this.index,
     required this.onSelect,
+    this.onPreviewStart,
+    this.onPreview,
+    this.onPreviewEnd,
+    this.onPreviewCancel,
   });
 
   final List<ExpressNavItem> items;
   final int index;
   final ValueChanged<int> onSelect;
 
+  /// plus: slide-to-preview callbacks — same contract as ClassicNavBar.
+  final VoidCallback? onPreviewStart;
+  final ValueChanged<int>? onPreview;
+  final VoidCallback? onPreviewEnd;
+  final VoidCallback? onPreviewCancel;
+
+  @override
+  State<ExpressNavBar> createState() => _ExpressNavBarState();
+}
+
+class _ExpressNavBarState extends State<ExpressNavBar> {
+  // plus: slide-to-preview state. During a drag every pill is icon-only
+  // (51px), so the finger position maps to a fractional tab index that
+  // drives a continuous highlight across the pills.
+  static const _pad = 7.0;
+  static const _iconPill = 51.0;
+  static const _escape = 48.0;
+
+  bool _previewing = false;
+  int _previewStart = 0;
+  int _lastPreview = -1;
+  bool _offBar = false;
+  double _fraction = 0;
+
+  bool get _previewEnabled => widget.onPreview != null;
+
+  @override
+  void didUpdateWidget(ExpressNavBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_previewing) _fraction = widget.index.toDouble();
+  }
+
+  void _beginPreview() {
+    if (!_previewEnabled || _previewing) return;
+    _previewing = true;
+    _previewStart = widget.index;
+    _lastPreview = widget.index;
+    _offBar = false;
+    _fraction = widget.index.toDouble();
+    widget.onPreviewStart?.call();
+  }
+
+  void _previewAt(Offset local) {
+    if (!_previewing) return;
+    _fraction = ((local.dx - _pad) / _iconPill)
+        .clamp(0.0, widget.items.length - 1.0);
+    final target = _fraction.round();
+    if (target != _lastPreview) {
+      _lastPreview = target;
+      HapticFeedback.selectionClick();
+      widget.onPreview?.call(target);
+    }
+    setState(() {});
+  }
+
+  void _trackEscape(Offset local) {
+    _offBar = local.dy < -_escape;
+  }
+
+  void _endPreview() {
+    if (!_previewing) return;
+    _previewing = false;
+    final cancelled = _offBar;
+    _offBar = false;
+    _lastPreview = -1;
+    _fraction = (cancelled ? _previewStart : _fraction.round()).toDouble();
+    setState(() {});
+    if (cancelled) {
+      widget.onPreviewCancel?.call();
+    } else {
+      widget.onPreviewEnd?.call();
+    }
+  }
+
+  void _hDragStart(DragStartDetails details) {
+    _beginPreview();
+    _previewAt(details.localPosition);
+  }
+
+  void _hDragUpdate(DragUpdateDetails details) {
+    _trackEscape(details.localPosition);
+    _previewAt(details.localPosition);
+  }
+
+  void _hDragEnd(DragEndDetails _) => _endPreview();
+  void _hDragCancel() => _endPreview();
+
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        HorizontalDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<HorizontalDragGestureRecognizer>(
+          HorizontalDragGestureRecognizer.new,
+          (drag) => drag
+            ..onStart = _hDragStart
+            ..onUpdate = _hDragUpdate
+            ..onEnd = _hDragEnd
+            ..onCancel = _hDragCancel,
+        ),
+      },
+      child: Container(
       padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
         color: Color.alphaBlend(
@@ -51,23 +159,32 @@ class ExpressNavBar extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, box) {
-          final labeled = index >= 0 &&
-              index < items.length &&
-              !items[index].iconOnly &&
-              _widthWithLabel(context, items[index].label) <= box.maxWidth;
+          // plus: labels collapse during a preview so every pill is the
+          // same 51px slot and the finger maps cleanly to a tab index.
+          final labeled = !_previewing &&
+              widget.index >= 0 &&
+              widget.index < widget.items.length &&
+              !widget.items[widget.index].iconOnly &&
+              _widthWithLabel(context, widget.items[widget.index].label) <=
+                  box.maxWidth;
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (var i = 0; i < items.length; i++)
+              for (var i = 0; i < widget.items.length; i++)
                 _NavPill(
-                  item: items[i],
-                  selected: i == index,
+                  item: widget.items[i],
+                  selected: i == widget.index,
                   labeled: labeled,
-                  onTap: () => onSelect(i),
+                  near: _previewing
+                      ? (1 - (_fraction - i).abs()).clamp(0.0, 1.0)
+                      : (i == widget.index ? 1.0 : 0.0),
+                  instant: _previewing,
+                  onTap: () => widget.onSelect(i),
                 ),
             ],
           );
         },
+      ),
       ),
     );
   }
@@ -83,7 +200,7 @@ class ExpressNavBar extends StatelessWidget {
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     final shown = text.width.clamp(0.0, 92.0);
-    return items.length * 51 + 6 + 9 + shown;
+    return widget.items.length * 51 + 6 + 9 + shown;
   }
 }
 
@@ -92,18 +209,28 @@ class _NavPill extends StatelessWidget {
     required this.item,
     required this.selected,
     required this.labeled,
+    required this.near,
+    required this.instant,
     required this.onTap,
   });
 
   final ExpressNavItem item;
   final bool selected;
   final bool labeled;
+
+  /// plus: 0..1 highlight driven by the drag finger position while
+  /// previewing; equals selected?1:0 otherwise.
+  final double near;
+
+  /// plus: zero-duration transitions while a preview drag is in flight.
+  final bool instant;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colors;
-    final tint = selected ? scheme.onPrimary : scheme.onSurface;
+    final tint = Color.lerp(scheme.onSurface, scheme.onPrimary, near)!;
+    final duration = instant ? Duration.zero : Express.normal;
 
     return Semantics(
       button: true,
@@ -116,26 +243,26 @@ class _NavPill extends StatelessWidget {
           onTap();
         },
         child: AnimatedContainer(
-          duration: Express.normal,
+          duration: duration,
           curve: Express.bouncy,
           height: 48,
           padding: EdgeInsets.symmetric(horizontal: selected && labeled ? 18 : 15),
           decoration: BoxDecoration(
-            color: selected ? scheme.primary : Colors.transparent,
+            color: Color.lerp(Colors.transparent, scheme.primary, near),
             borderRadius: BorderRadius.circular(24),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedScale(
-                scale: selected ? 1.06 : 1,
-                duration: Express.normal,
+                scale: lerpDouble(1, 1.06, near)!,
+                duration: duration,
                 curve: Express.bouncy,
                 child: Icon(item.icon, size: 21, color: tint),
               ),
               ClipRect(
                 child: AnimatedSize(
-                  duration: Express.normal,
+                  duration: duration,
                   curve: Express.emphasized,
                   child: selected && labeled
                       ? Padding(

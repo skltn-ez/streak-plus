@@ -88,7 +88,7 @@ enum _Tab { today, plan, fuel, wallet, insights }
 final _paneTab = ValueNotifier(_Tab.today);
 
 class _HomeShellState extends State<HomeShell>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin, ShortcutHost {
+    with WidgetsBindingObserver, TickerProviderStateMixin, ShortcutHost {
   _Tab _tab = _Tab.today;
   List<_Tab> _tabsNow = const [_Tab.today];
 
@@ -114,6 +114,13 @@ class _HomeShellState extends State<HomeShell>
   final _visited = <_Tab>{_Tab.today};
 
   late final AnimationController _swap;
+  // plus: nav-bar drag preview slides pages like a carousel (~200 ms);
+  // taps keep the _swap fade and snap the carousel to the target.
+  late final AnimationController _carousel;
+  Animation<double>? _slideAnim;
+  double _pageTarget = 0;
+  bool _previewing = false;
+  _Tab? _previewHome;
   final _compact = ValueNotifier(false);
   Timer? _nextDay;
   DateTime? _leftAt;
@@ -129,6 +136,10 @@ class _HomeShellState extends State<HomeShell>
       vsync: this,
       duration: const Duration(milliseconds: 300),
       value: 1,
+    );
+    _carousel = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
     );
     WidgetsBinding.instance.addObserver(this);
     // plus: route wallet-alert notification taps to the Wallet tab.
@@ -213,6 +224,7 @@ class _HomeShellState extends State<HomeShell>
     HomeShell._openWalletTab = null;
     HomeShell._openInsightsTab = null;
     _swap.dispose();
+    _carousel.dispose();
     _compact.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -231,7 +243,87 @@ class _HomeShellState extends State<HomeShell>
     _paneTab.value = tab;
     AppNavigator.clearPane();
     _compact.value = false;
+    // plus: taps keep the fade — the carousel just snaps to the target.
+    _pageTarget = tabs.indexOf(tab).toDouble();
+    _slideAnim = null;
     _swap.forward(from: 0);
+  }
+
+  // plus: nav-bar drag preview — the floating bar reports the tab under
+  // the finger; pages slide to it live while the finger is down, and
+  // release keeps it / a vertical escape animates back to the start.
+  void _onNavPreviewStart() {
+    _previewing = true;
+    _previewHome = _tab;
+  }
+
+  void _onNavPreview(int index) {
+    if (index < 0 || index >= _tabsNow.length) return;
+    _previewSelect(_tabsNow[index]);
+  }
+
+  void _onNavPreviewEnd() {
+    if (!_previewing) return;
+    _previewing = false;
+    _previewHome = null;
+    AppNavigator.clearPane();
+    _compact.value = false;
+  }
+
+  void _onNavPreviewCancel() {
+    if (!_previewing) return;
+    _previewing = false;
+    final home = _previewHome;
+    _previewHome = null;
+    if (home != null) _previewSelect(home);
+    AppNavigator.clearPane();
+    _compact.value = false;
+  }
+
+  void _previewSelect(_Tab tab) {
+    if (tab == _tab) return;
+    final index = _tabsNow.indexOf(tab);
+    setState(() {
+      _visited.add(tab);
+      _tab = tab;
+    });
+    _paneTab.value = tab;
+    if (index >= 0) _slideTo(index);
+  }
+
+  void _slideTo(int index) {
+    final from = _slideAnim?.value ?? _pageTarget;
+    _pageTarget = index.toDouble();
+    _carousel.stop();
+    _carousel.value = 0;
+    // plus: reduce-motion switches instantly — no slide.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _slideAnim = null;
+      return;
+    }
+    _slideAnim = Tween<double>(begin: from, end: _pageTarget).animate(
+      CurvedAnimation(parent: _carousel, curve: Curves.easeOutCubic),
+    );
+    _carousel.forward();
+  }
+
+  Widget _pages(List<_Tab> tabs, _Tab current) {
+    final index = tabs.indexOf(current);
+    // plus: the tab list can shift under a settings change — resync the
+    // carousel silently when no slide is in flight.
+    if (_slideAnim == null && _pageTarget != index) {
+      _pageTarget = index.toDouble();
+    }
+    return AnimatedBuilder(
+      animation: _carousel,
+      builder: (context, _) => _TabCarousel(
+        tabs: tabs,
+        position: _slideAnim?.value ?? _pageTarget,
+        active: current,
+        visited: _visited,
+        pageOf: _pageOf,
+      ),
+    );
   }
 
   bool _onScroll(ScrollUpdateNotification note) {
@@ -391,18 +483,7 @@ class _HomeShellState extends State<HomeShell>
           rail: _rail(context, tabs, current, settings.appStyle),
           page: FadeThrough(
             animation: _swap,
-            child: IndexedStack(
-              index: tabs.indexOf(current),
-              children: [
-                for (final tab in tabs)
-                  TickerMode(
-                    enabled: tab == current,
-                    child: _visited.contains(tab)
-                        ? _pageOf(tab)
-                        : const SizedBox.shrink(),
-                  ),
-              ],
-            ),
+            child: _pages(tabs, current),
           ),
         ),
       );
@@ -419,18 +500,7 @@ class _HomeShellState extends State<HomeShell>
             onNotification: _onScroll,
             child: FadeThrough(
             animation: _swap,
-            child: IndexedStack(
-              index: tabs.indexOf(current),
-              children: [
-                for (final tab in tabs)
-                  TickerMode(
-                    enabled: tab == current,
-                    child: _visited.contains(tab)
-                        ? _pageOf(tab)
-                        : const SizedBox.shrink(),
-                  ),
-              ],
-            ),
+            child: _pages(tabs, current),
           ),
           ),
           if (!express)
@@ -461,6 +531,10 @@ class _HomeShellState extends State<HomeShell>
                       ],
                       index: tabs.indexOf(current),
                       onSelect: (i) => _select(tabs, tabs[i]),
+                      onPreviewStart: _onNavPreviewStart,
+                      onPreview: _onNavPreview,
+                      onPreviewEnd: _onNavPreviewEnd,
+                      onPreviewCancel: _onNavPreviewCancel,
                     )
                   : ClassicNavBar(
                       items: [
@@ -470,6 +544,10 @@ class _HomeShellState extends State<HomeShell>
                       index: tabs.indexOf(current),
                       onSelect: (i) => _select(tabs, tabs[i]),
                       compact: _compact,
+                      onPreviewStart: _onNavPreviewStart,
+                      onPreview: _onNavPreview,
+                      onPreviewEnd: _onNavPreviewEnd,
+                      onPreviewCancel: _onNavPreviewCancel,
                     ),
             ),
           ),
@@ -876,6 +954,76 @@ class _RailBrand extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+// plus: keeps every visited tab alive (state + scroll positions) like
+// the IndexedStack it replaces, but each page can slide horizontally
+// for the nav-bar drag preview. Pages a full slot away are Offstage —
+// still laid out, just not painted or hit-tested.
+class _TabCarousel extends StatelessWidget {
+  const _TabCarousel({
+    required this.tabs,
+    required this.position,
+    required this.active,
+    required this.visited,
+    required this.pageOf,
+  });
+
+  final List<_Tab> tabs;
+  final double position;
+  final _Tab active;
+  final Set<_Tab> visited;
+  final Widget Function(_Tab tab) pageOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
+    return ClipRect(
+      child: LayoutBuilder(
+        builder: (context, box) => Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              _CarouselPage(
+                distance: i - position,
+                slide: box.maxWidth * rtl,
+                child: TickerMode(
+                  enabled: tabs[i] == active,
+                  child: visited.contains(tabs[i])
+                      ? pageOf(tabs[i])
+                      : const SizedBox.expand(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CarouselPage extends StatelessWidget {
+  const _CarouselPage({
+    required this.distance,
+    required this.slide,
+    required this.child,
+  });
+
+  /// Signed tab distance from the carousel position (fractional while a
+  /// preview slide is in flight).
+  final double distance;
+
+  /// Pixel offset of one full tab slot, sign-flipped for RTL.
+  final double slide;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (distance.abs() >= 1) return Offstage(child: child);
+    return Transform.translate(
+      offset: Offset(distance * slide, 0),
+      child: child,
     );
   }
 }
