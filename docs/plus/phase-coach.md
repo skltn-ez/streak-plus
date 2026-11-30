@@ -1,9 +1,15 @@
 # Phase 4 — AI Coach (v1)
 
-Status: spec, pre-implementation. Behaviour and safety rules come from
+Status: implemented (tag `plus-phase-coach`). Behaviour and safety rules come from
 `C:\dev\flightdeck\docs\COACH-PLAN.md` (provider model, context bounds,
 suggestion gate, §9.4–9.7) and `PLAN.md` §2.5, §4.5, §9.4–9.6. This phase is
 moved ahead of Training in the roadmap (see ROADMAP.md).
+
+> **Amendment (post-ship):** the coach has a single surface — Insights → Coach.
+> The ✨ sheet on every tab header and the Today briefing card were removed;
+> the daily briefing now sits at the top of the Coach segment (same
+> once-per-day caching). §5's briefing location, §6 and the Lane-U mentions
+> below describe the original design; where they conflict, this note wins.
 
 ## 0. Scope and non-goals
 

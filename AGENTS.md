@@ -88,6 +88,8 @@ does and adds fitness, nutrition, a wallet and an AI coach.
   opt-in features only (AI coach, SMS parsing fallback). Every network feature is
   off by default, works only after the user enables it, and the rest of the app works offline.
 - API keys live in Android secure storage (Keystore-backed), never in Hive, logs, backups or prompts.
+- AI lives only in Insights → Coach; no AI entry points on other screens (no ✨ buttons, no
+  briefing cards outside that segment).
 - No analytics, ads or tracking.
 
 ## Reference specs (read-only)

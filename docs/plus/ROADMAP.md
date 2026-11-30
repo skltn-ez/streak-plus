@@ -11,7 +11,7 @@ spec in `docs/plus/<phase>.md`.
 - Fuel: Nutrition · Training · Weight · Progress segments. Icon: flame.
 - Wallet: expenses/income vs a monthly budget (Phase 3). Icon: wallet.
 - Insights: Streak's Stats now; the AI coach joins in Phase 4.
-- Settings moves to a gear button top-right; Coach gets a sparkle button top-right on every screen (Phase 4).
+- Settings moves to a gear button top-right. The AI coach lives **only** in Insights → Coach — no AI entry points on other screens (amended after Phase 4).
 - Every tab must work in all of Streak's design styles. Tabs with a segmented control swipe between
   segments via the shared `SegmentPager` (`lib/core/widgets/segment_pager.dart`).
 - Wireframes: https://claude.ai/artifact/U9teZpGAFDUYxLjU9frnde
@@ -22,7 +22,7 @@ spec in `docs/plus/<phase>.md`.
 | 1 | Profile & weight (Fuel) | Profile (sex, age, height, activity, goal), BMR/TDEE estimates labelled as estimates, weight log with kg/lb, 7-day average and trend chart, targets append-only | PLAN §2.1–2.4 |
 | 2 | Nutrition | Food library with seeds, meal logging with snapshots, mark day complete, macros vs targets, water, recipes, quick add, favourites/recent, copy meals | PLAN §4.4, FEATURES-v1.1. Done |
 | 3 | Wallet | Expense/income transactions with preset categories, "Left this month" vs one monthly budget, budget notifications at 80%/100%, Today 2x2 mini cards, Insights spending segment | New spec `docs/plus/phase-3.md` |
-| 4 | AI coach | OpenAI-compatible providers (base URL, key, model), test connection, context summary (no raw data, no keys), chat + daily briefing, suggestions as confirm cards, opt-in spending summary (category totals only) | COACH-PLAN.md. First phase that adds INTERNET permission |
+| 4 | AI coach | OpenAI-compatible providers (base URL, key, model), test connection, context summary (no raw data, no keys), chat + daily briefing, suggestions as confirm cards, opt-in spending summary (category totals only). AI lives only in Insights → Coach; no entry points on other screens | COACH-PLAN.md. First phase that adds INTERNET permission |
 | 5 | Training | Beginner programme, template editor with revisions and per-exercise rest, session logging with snapshots, rest timer, progression suggestions (user-confirmed) | PLAN §4.3, FEATURES-v1.1 |
 | 6 | Progress | Weekly checks (28-day slope, bands), target proposals, low-intake check-in, maintenance estimate, body measurements | PLAN §2.3–2.6, §4.6, FEATURES-v1.3 |
 | 7 | Widgets & polish | Glance widgets for calories/macros and next workout, shareable progress card, final UI pass | Reuse upstream widget plumbing |
