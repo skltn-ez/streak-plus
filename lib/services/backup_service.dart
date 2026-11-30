@@ -20,8 +20,12 @@ import 'package:streak/features/habits/data/habit_note.dart';
 import 'package:streak/features/todos/data/todo.dart';
 import 'package:streak/features/todos/data/todo_tag.dart';
 // plus:
+import 'package:streak/features/fuel/data/food_item.dart';
+import 'package:streak/features/fuel/data/food_log_day.dart';
+import 'package:streak/features/fuel/data/meal_entry.dart';
 import 'package:streak/features/fuel/data/nutrition_target.dart';
 import 'package:streak/features/fuel/data/profile.dart';
+import 'package:streak/features/fuel/data/water_entry.dart';
 import 'package:streak/features/fuel/data/weight_entry.dart';
 import 'package:streak/services/vault_writer.dart';
 
@@ -50,6 +54,10 @@ class BackupData {
     this.plusProfile,
     this.weightEntries = const [],
     this.nutritionTargets = const [],
+    this.foods = const [],
+    this.meals = const [],
+    this.foodLogDays = const [],
+    this.waterEntries = const [],
   });
 
   final List<Habit> habits;
@@ -70,6 +78,11 @@ class BackupData {
   final PlusProfile? plusProfile;
   final List<WeightEntry> weightEntries;
   final List<NutritionTarget> nutritionTargets;
+  // plus: phase 2 nutrition
+  final List<FoodItem> foods;
+  final List<MealEntry> meals;
+  final List<FoodLogDay> foodLogDays;
+  final List<WaterEntry> waterEntries;
 
   bool get isEmpty =>
       habits.isEmpty &&
@@ -79,6 +92,10 @@ class BackupData {
       // plus:
       weightEntries.isEmpty &&
       nutritionTargets.isEmpty &&
+      foods.isEmpty &&
+      meals.isEmpty &&
+      foodLogDays.isEmpty &&
+      waterEntries.isEmpty &&
       plusProfile == null;
 }
 
@@ -109,6 +126,13 @@ class BackupService {
         'nutritionTargets': LocalStore.readNutritionTargets()
             .map((t) => t.toMap())
             .toList(),
+        // plus: phase 2 nutrition
+        'plusFoods': LocalStore.readFoods().map((f) => f.toMap()).toList(),
+        'plusMeals': LocalStore.readMeals().map((m) => m.toMap()).toList(),
+        'plusFoodLogDays':
+            LocalStore.readFoodLogDays().map((d) => d.toMap()).toList(),
+        'plusWater':
+            LocalStore.readWaterEntries().map((w) => w.toMap()).toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -143,6 +167,10 @@ class BackupService {
       // plus:
       LocalStore.readWeightEntries().isNotEmpty ||
       LocalStore.readNutritionTargets().isNotEmpty ||
+      LocalStore.readFoods().isNotEmpty ||
+      LocalStore.readMeals().isNotEmpty ||
+      LocalStore.readFoodLogDays().isNotEmpty ||
+      LocalStore.readWaterEntries().isNotEmpty ||
       LocalStore.readPlusProfile() != null;
 
   static Future<void> safetyCopy() async {
@@ -441,6 +469,11 @@ class BackupService {
     final weightEntries = collect(root['weightEntries'], WeightEntry.fromMap);
     final nutritionTargets =
         collect(root['nutritionTargets'], NutritionTarget.fromMap);
+    // plus: phase 2 nutrition — absent keys in old backups parse as empty.
+    final foods = collect(root['plusFoods'], FoodItem.fromMap);
+    final meals = collect(root['plusMeals'], MealEntry.fromMap);
+    final foodLogDays = collect(root['plusFoodLogDays'], FoodLogDay.fromMap);
+    final waterEntries = collect(root['plusWater'], WaterEntry.fromMap);
     final data = BackupData(
       habits: habits,
       notes: collect(root['notes'], HabitNote.fromMap),
@@ -462,6 +495,11 @@ class BackupService {
       plusProfile: plusProfile,
       weightEntries: weightEntries,
       nutritionTargets: nutritionTargets,
+      // plus: phase 2 nutrition
+      foods: foods,
+      meals: meals,
+      foodLogDays: foodLogDays,
+      waterEntries: waterEntries,
     );
 
     if (data.isEmpty && data.deleted.isEmpty) {

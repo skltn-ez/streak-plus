@@ -184,6 +184,15 @@ class FolderSync {
         LocalStore.weightEntry, (w) => w.toMap(), LocalStore.writeWeightEntry);
     brought += await _records(data.nutritionTargets, stamps, (t) => t.id,
         LocalStore.nutritionTarget, (t) => t.toMap(), LocalStore.writeNutritionTarget);
+    // plus: phase 2 nutrition — same per-id merge; log days key on localDate.
+    brought += await _records(data.foods, stamps, (f) => f.id,
+        LocalStore.food, (f) => f.toMap(), LocalStore.writeFood);
+    brought += await _records(data.meals, stamps, (m) => m.id,
+        LocalStore.meal, (m) => m.toMap(), LocalStore.writeMeal);
+    brought += await _records(data.foodLogDays, stamps, (d) => d.localDate,
+        LocalStore.foodLogDay, (d) => d.toMap(), LocalStore.writeFoodLogDay);
+    brought += await _records(data.waterEntries, stamps, (w) => w.id,
+        LocalStore.waterEntry, (w) => w.toMap(), LocalStore.writeWaterEntry);
     final theirProfile = data.plusProfile;
     if (theirProfile != null) {
       final ourProfile = LocalStore.readPlusProfile();
@@ -267,6 +276,23 @@ class FolderSync {
     }
     if (LocalStore.nutritionTarget(id) != null) {
       await LocalStore.removeNutritionTarget(id);
+      return true;
+    }
+    // plus: phase 2 nutrition
+    if (LocalStore.food(id) != null) {
+      await LocalStore.removeFood(id);
+      return true;
+    }
+    if (LocalStore.meal(id) != null) {
+      await LocalStore.removeMeal(id);
+      return true;
+    }
+    if (LocalStore.foodLogDay(id) != null) {
+      await LocalStore.removeFoodLogDay(id);
+      return true;
+    }
+    if (LocalStore.waterEntry(id) != null) {
+      await LocalStore.removeWaterEntry(id);
       return true;
     }
     return false;

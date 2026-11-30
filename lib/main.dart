@@ -16,6 +16,8 @@ import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/features/desk_island/desk_island_host.dart';
 // plus:
 import 'package:streak/features/fuel/state/fuel_controller.dart';
+// plus: phase 2 nutrition
+import 'package:streak/features/fuel/state/nutrition_controller.dart';
 import 'package:streak/features/focus/pages/focus_page.dart';
 import 'package:streak/features/focus/state/focus_actions.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
@@ -187,6 +189,8 @@ void _run() {
         ChangeNotifierProvider(create: (_) => FocusController()),
         // plus:
         ChangeNotifierProvider(create: (_) => FuelController()),
+        // plus: phase 2 nutrition
+        ChangeNotifierProvider(create: (_) => NutritionController()),
         ChangeNotifierProvider(create: (_) => IslandController()),
         ChangeNotifierProvider(
           create: (context) {

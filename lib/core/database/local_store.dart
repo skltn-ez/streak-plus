@@ -14,8 +14,12 @@ import 'package:streak/features/habits/data/habit_note.dart';
 import 'package:streak/features/todos/data/todo.dart';
 import 'package:streak/features/todos/data/todo_tag.dart';
 // plus:
+import 'package:streak/features/fuel/data/food_item.dart';
+import 'package:streak/features/fuel/data/food_log_day.dart';
+import 'package:streak/features/fuel/data/meal_entry.dart';
 import 'package:streak/features/fuel/data/nutrition_target.dart';
 import 'package:streak/features/fuel/data/profile.dart';
+import 'package:streak/features/fuel/data/water_entry.dart';
 import 'package:streak/features/fuel/data/weight_entry.dart';
 
 class LocalStore {
@@ -32,6 +36,11 @@ class LocalStore {
   static const _plusProfileBox = 'plus_profile';
   static const _plusWeightsBox = 'plus_weights';
   static const _plusTargetsBox = 'plus_targets';
+  // plus: phase 2 nutrition boxes
+  static const _plusFoodsBox = 'plus_foods';
+  static const _plusMealsBox = 'plus_meals';
+  static const _plusFoodLogDaysBox = 'plus_food_log_days';
+  static const _plusWaterBox = 'plus_water';
   static const _plusProfileKey = 'profile';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
@@ -52,6 +61,11 @@ class LocalStore {
   static late Box _plusProfile;
   static late Box _plusWeights;
   static late Box _plusTargets;
+  // plus: phase 2 nutrition boxes
+  static late Box _plusFoods;
+  static late Box _plusMeals;
+  static late Box _plusFoodLogDays;
+  static late Box _plusWater;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -216,6 +230,11 @@ class LocalStore {
     _plusProfile = await Hive.openBox(_plusProfileBox);
     _plusWeights = await Hive.openBox(_plusWeightsBox);
     _plusTargets = await Hive.openBox(_plusTargetsBox);
+    // plus: phase 2 nutrition boxes
+    _plusFoods = await Hive.openBox(_plusFoodsBox);
+    _plusMeals = await Hive.openBox(_plusMealsBox);
+    _plusFoodLogDays = await Hive.openBox(_plusFoodLogDaysBox);
+    _plusWater = await Hive.openBox(_plusWaterBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
   }
@@ -234,6 +253,11 @@ class LocalStore {
       _plusProfile,
       _plusWeights,
       _plusTargets,
+      // plus: phase 2 nutrition boxes
+      _plusFoods,
+      _plusMeals,
+      _plusFoodLogDays,
+      _plusWater,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -443,6 +467,186 @@ class LocalStore {
 
   static Future<void> removeNutritionTargets(Iterable<String> ids) async {
     await _plusTargets.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  // plus: phase 2 nutrition — foods/recipes, logged meals (snapshots),
+  // day-complete marks and water entries. Same contract as above:
+  // tolerant readers, _touch on writes, _removed on deletes.
+
+  static List<FoodItem> readFoods() {
+    final result = <FoodItem>[];
+    for (final raw in _plusFoods.values) {
+      try {
+        result.add(FoodItem.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable food: $e');
+      }
+    }
+    return result;
+  }
+
+  static FoodItem? food(String id) {
+    try {
+      final raw = _plusFoods.get(id);
+      return raw is Map
+          ? FoodItem.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeFood(FoodItem food) async {
+    await _plusFoods.put(food.id, food.toMap());
+    await _touch([food.id]);
+  }
+
+  static Future<void> writeFoods(Iterable<FoodItem> foods) async {
+    await _plusFoods.putAll({for (final f in foods) f.id: f.toMap()});
+    await _touch(foods.map((f) => f.id));
+  }
+
+  static Future<void> removeFood(String id) async {
+    await _plusFoods.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeFoods(Iterable<String> ids) async {
+    await _plusFoods.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  static List<MealEntry> readMeals() {
+    final result = <MealEntry>[];
+    for (final raw in _plusMeals.values) {
+      try {
+        result.add(MealEntry.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable meal: $e');
+      }
+    }
+    return result;
+  }
+
+  static MealEntry? meal(String id) {
+    try {
+      final raw = _plusMeals.get(id);
+      return raw is Map
+          ? MealEntry.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeMeal(MealEntry meal) async {
+    await _plusMeals.put(meal.id, meal.toMap());
+    await _touch([meal.id]);
+  }
+
+  static Future<void> writeMeals(Iterable<MealEntry> meals) async {
+    await _plusMeals.putAll({for (final m in meals) m.id: m.toMap()});
+    await _touch(meals.map((m) => m.id));
+  }
+
+  static Future<void> removeMeal(String id) async {
+    await _plusMeals.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeMeals(Iterable<String> ids) async {
+    await _plusMeals.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  // FoodLogDay rows are keyed by localDate — the key IS the record id for
+  // sync purposes, so change/deletion stamps use the day key.
+  static List<FoodLogDay> readFoodLogDays() {
+    final result = <FoodLogDay>[];
+    for (final raw in _plusFoodLogDays.values) {
+      try {
+        result.add(
+            FoodLogDay.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable food log day: $e');
+      }
+    }
+    return result;
+  }
+
+  static FoodLogDay? foodLogDay(String localDate) {
+    try {
+      final raw = _plusFoodLogDays.get(localDate);
+      return raw is Map
+          ? FoodLogDay.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeFoodLogDay(FoodLogDay day) async {
+    await _plusFoodLogDays.put(day.localDate, day.toMap());
+    await _touch([day.localDate]);
+  }
+
+  static Future<void> writeFoodLogDays(Iterable<FoodLogDay> days) async {
+    await _plusFoodLogDays
+        .putAll({for (final d in days) d.localDate: d.toMap()});
+    await _touch(days.map((d) => d.localDate));
+  }
+
+  static Future<void> removeFoodLogDay(String localDate) async {
+    await _plusFoodLogDays.delete(localDate);
+    await _removed([localDate]);
+  }
+
+  static Future<void> removeFoodLogDays(Iterable<String> localDates) async {
+    await _plusFoodLogDays.deleteAll(localDates);
+    await _removed(localDates);
+  }
+
+  static List<WaterEntry> readWaterEntries() {
+    final result = <WaterEntry>[];
+    for (final raw in _plusWater.values) {
+      try {
+        result.add(WaterEntry.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable water entry: $e');
+      }
+    }
+    return result;
+  }
+
+  static WaterEntry? waterEntry(String id) {
+    try {
+      final raw = _plusWater.get(id);
+      return raw is Map
+          ? WaterEntry.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeWaterEntry(WaterEntry entry) async {
+    await _plusWater.put(entry.id, entry.toMap());
+    await _touch([entry.id]);
+  }
+
+  static Future<void> writeWaterEntries(Iterable<WaterEntry> entries) async {
+    await _plusWater.putAll({for (final e in entries) e.id: e.toMap()});
+    await _touch(entries.map((e) => e.id));
+  }
+
+  static Future<void> removeWaterEntry(String id) async {
+    await _plusWater.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeWaterEntries(Iterable<String> ids) async {
+    await _plusWater.deleteAll(ids);
     await _removed(ids);
   }
 
@@ -669,6 +873,11 @@ class LocalStore {
     await _plusProfile.clear();
     await _plusWeights.clear();
     await _plusTargets.clear();
+    // plus: phase 2 nutrition boxes
+    await _plusFoods.clear();
+    await _plusMeals.clear();
+    await _plusFoodLogDays.clear();
+    await _plusWater.clear();
     await _categories.clear();
   }
 
@@ -682,6 +891,11 @@ class LocalStore {
     await _plusProfile.clear();
     await _plusWeights.clear();
     await _plusTargets.clear();
+    // plus: phase 2 nutrition boxes
+    await _plusFoods.clear();
+    await _plusMeals.clear();
+    await _plusFoodLogDays.clear();
+    await _plusWater.clear();
     await _categories.clear();
     await _settings.clear();
     _changes = null;
