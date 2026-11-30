@@ -14,21 +14,39 @@ import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/pages/coach_settings_page.dart';
 import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
+import 'package:streak/features/coach/widgets/coach_briefing_card.dart';
 import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/coach/widgets/coach_message_bubble.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
 
-/// The Coach segment of Insights (phase-coach §5): the persisted chat
-/// thread from `plus_coach_messages`, the composer, streaming deltas,
-/// retry/stop, suggestion confirm cards and "Clear history". This is the
-/// ONLY coach surface — no entry points exist on other screens.
+/// The Coach segment of Insights (phase-coach §5): the daily-briefing
+/// card pinned at the top, then the persisted chat thread from
+/// `plus_coach_messages`, the composer, streaming deltas, retry/stop,
+/// suggestion confirm cards and "Clear history". This is the ONLY coach
+/// surface — no entry points exist on other screens.
 class CoachChatPage extends StatelessWidget {
   const CoachChatPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<CoachChatController>();
-    return CoachChatView(controller: controller);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // plus: the daily briefing lives here — hidden without a
+        // configured provider; generation only on an explicit tap.
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            16 + MediaQuery.paddingOf(context).left,
+            8,
+            16 + MediaQuery.paddingOf(context).right,
+            0,
+          ),
+          child: const CoachBriefingCard(),
+        ),
+        Expanded(child: CoachChatView(controller: controller)),
+      ],
+    );
   }
 }
 
