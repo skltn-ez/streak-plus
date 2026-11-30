@@ -3,13 +3,16 @@ import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/express/express_button.dart';
 import 'package:streak/core/minimal/minimal_kit.dart';
+import 'package:streak/core/utils/responsive.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 
-/// plus: the one bottom-right add button for Streak+ tabs — matches the
-/// style of Today's FAB: [ExpressFab] for express, an extended
-/// [FloatingActionButton] for classic, a raised circle for minimal. Bottom
-/// padding lifts it clear of the floating nav bar on narrow layouts.
-/// Never create per-feature variants; pass [icon]/[label]/[onPressed].
+/// plus: the one bottom-right add button for Streak+ tabs — an icon-only
+/// circular "+" in every style ([ExpressFab] for express, a round
+/// [FloatingActionButton] for classic, a raised circle for minimal).
+/// [label] is the accessibility label/tooltip, never shown as text.
+/// Bottom padding lifts it clear of the floating nav bar on narrow
+/// layouts. Never create per-feature variants; pass
+/// [icon]/[label]/[onPressed].
 class AddFab extends StatelessWidget {
   AddFab({
     super.key,
@@ -29,7 +32,9 @@ class AddFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>();
-    final wide = MediaQuery.sizeOf(context).width >= 840;
+    // plus: the lift is only needed while a bottom nav bar is present —
+    // side-rail layouts keep the FAB on the bottom edge.
+    final wide = hasSideRail(context);
     if (settings.isExpressStyle) {
       return Padding(
         padding: EdgeInsets.only(bottom: wide ? 0 : 74),
@@ -67,11 +72,11 @@ class AddFab extends StatelessWidget {
     return Padding(
       // plus: lifts the FAB clear of the 64dp ClassicNavBar.
       padding: EdgeInsets.only(bottom: wide ? 0 : 72),
-      child: FloatingActionButton.extended(
+      child: FloatingActionButton(
         heroTag: _heroTag,
+        tooltip: label,
         onPressed: onPressed,
-        icon: Icon(icon, size: 20),
-        label: Text(label),
+        child: Icon(icon, size: 24),
       ),
     );
   }

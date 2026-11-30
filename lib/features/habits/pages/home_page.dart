@@ -23,7 +23,7 @@ import 'package:streak/core/utils/responsive.dart';
 import 'package:streak/core/utils/share_origin.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_empty_state.dart';
-import 'package:streak/core/express/express_button.dart';
+import 'package:streak/core/widgets/add_fab.dart'; // plus: shared icon-only "+" FAB
 import 'package:streak/core/widgets/celebration_overlay.dart';
 import 'package:streak/features/habits/data/category.dart';
 import 'package:streak/features/habits/data/habit.dart';
@@ -446,33 +446,15 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
     final shortcut = shortcuts[settings.minimalShortcut];
     return Scaffold(
       extendBodyBehindAppBar: classic,
-      // plus: "+ New" is a bottom-right FAB above the floating nav bar;
-      // express keeps its ExpressFab, classic/minimal get style-matched ones.
+      // plus: "+" is the shared icon-only AddFab in every style; the
+      // label doubles as its accessibility label/tooltip.
       floatingActionButton: _reordering
           ? null
-          : express
-              ? Padding(
-                  padding: EdgeInsets.only(bottom: wide ? 0 : 74),
-                  child: ExpressFab(
-                    icon: LucideIcons.plus,
-                    label: context.l10n.add_habit,
-                    onPressed: _openNewHabit,
-                  ),
-                )
-              : classic
-                  ? Padding(
-                      // plus: lifts the FAB clear of the 64dp ClassicNavBar.
-                      padding: EdgeInsets.only(bottom: wide ? 0 : 72),
-                      child: FloatingActionButton.extended(
-                        onPressed: _openNewHabit,
-                        icon: const Icon(LucideIcons.plus, size: 20),
-                        label: Text(context.l10n.new_label),
-                      ),
-                    )
-                  : Padding(
-                      padding: EdgeInsets.only(bottom: wide ? 0 : 20),
-                      child: _MinimalNewFab(onPressed: _openNewHabit),
-                    ),
+          : AddFab(
+              icon: LucideIcons.plus,
+              label: context.l10n.new_label,
+              onPressed: _openNewHabit,
+            ),
       appBar: AppBar(
         title: _reordering
             ? Text(context.l10n.reorder)
@@ -1432,41 +1414,4 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-// plus: minimal-style "+ New" FAB — a raised paper circle matching the
-// minimal kit instead of a Material FAB.
-class _MinimalNewFab extends StatelessWidget {
-  const _MinimalNewFab({required this.onPressed});
 
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: context.l10n.add_habit,
-      child: MinimalPress(
-        onTap: onPressed,
-        child: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: minimalRaised(context),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Icon(
-            LucideIcons.plus,
-            size: 24,
-            color: context.colors.onSurface,
-          ),
-        ),
-      ),
-    );
-  }
-}
