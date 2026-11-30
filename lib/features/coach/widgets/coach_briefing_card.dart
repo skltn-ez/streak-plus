@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
+import 'package:streak/core/database/local_store.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
@@ -18,8 +21,26 @@ import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 /// context fingerprint went stale, and "Generate briefing" when there is
 /// no report yet. Rendering NEVER triggers a request — generation only
 /// happens on an explicit tap, at most once per tap.
-class CoachBriefingCard extends StatelessWidget {
+///
+/// plus: once today's briefing has been read, the card collapses to a
+/// one-line "tap to read" row so the chat keeps the remaining height;
+/// it expands in place and the Refresh action stays inside the expanded
+/// card. The read marker is a per-day setting, so each new day starts
+/// expanded again.
+class CoachBriefingCard extends StatefulWidget {
   const CoachBriefingCard({super.key});
+
+  @override
+  State<CoachBriefingCard> createState() => _CoachBriefingCardState();
+}
+
+class _CoachBriefingCardState extends State<CoachBriefingCard> {
+  /// plus: null = follow the read-state default (collapsed after today's
+  /// briefing was read); true/false = the user's explicit toggle.
+  bool? _expanded;
+  String _readMarkedFor = '';
+
+  static const _readKey = 'coachBriefingReadDay';
 
   @override
   Widget build(BuildContext context) {
@@ -34,12 +55,22 @@ class CoachBriefingCard extends StatelessWidget {
     final stale = report != null && controller.isBriefingStale(report);
     final locale = Localizations.localeOf(context).toString();
 
-    return FuelCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    if (report != null) {
+      final readToday = LocalStore.setting(_readKey, '') == todayKey;
+      final expanded = _expanded ?? !readToday;
+      if (expanded && !readToday && _readMarkedFor != todayKey) {
+        // First display today counts as read — next visit starts collapsed.
+        _readMarkedFor = todayKey;
+        _expanded = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(LocalStore.writeSetting(_readKey, todayKey));
+        });
+      }
+      if (!expanded) {
+        return FuelCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          onTap: () => setState(() => _expanded = true),
+          child: Row(
             children: [
               Icon(
                 LucideIcons.sparkles,
@@ -49,11 +80,40 @@ class CoachBriefingCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  l10n.plus_coach_briefing,
-                  style: sheetHeadingStyle(context, size: 15),
+                  l10n.plus_coach_briefing_collapsed,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sheetBodyStyle(context, size: 14),
                 ),
               ),
-              if (report != null)
+              Icon(
+                LucideIcons.chevronDown,
+                size: 16,
+                color: context.tokens.muted,
+              ),
+            ],
+          ),
+        );
+      }
+      return FuelCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  LucideIcons.sparkles,
+                  size: 17,
+                  color: context.colors.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.plus_coach_briefing,
+                    style: sheetHeadingStyle(context, size: 15),
+                  ),
+                ),
                 Flexible(
                   child: Text(
                     _generatedLabel(l10n, report, locale, stale: stale),
@@ -62,10 +122,15 @@ class CoachBriefingCard extends StatelessWidget {
                     style: sheetBodyStyle(context, size: 11.5),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          if (report != null) ...[
+                IconButton(
+                  tooltip: l10n.plus_coach_briefing_hide,
+                  icon: const Icon(LucideIcons.chevronUp, size: 16),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _expanded = false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
             Text(
               report.content,
               style: TextStyle(
@@ -88,20 +153,56 @@ class CoachBriefingCard extends StatelessWidget {
                       : () => generateCoachBriefing(context, controller),
                 ),
               ),
-          ] else ...[
-            Text(l10n.plus_coach_briefing_sub, style: sheetBodyStyle(context)),
-            const SizedBox(height: 10),
-            FuelButton(
-              label: generating
-                  ? l10n.plus_coach_generating
-                  : l10n.plus_coach_generate_briefing,
-              icon: LucideIcons.sparkles,
-              tonal: true,
-              onPressed: generating
-                  ? null
-                  : () => generateCoachBriefing(context, controller),
-            ),
+            if (controller.briefingError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.plus_coach_briefing_error,
+                style: sheetBodyStyle(context, size: 12),
+              ),
+            ],
           ],
+        ),
+      );
+    }
+
+    return FuelCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                LucideIcons.sparkles,
+                size: 17,
+                color: context.colors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.plus_coach_briefing,
+                  style: sheetHeadingStyle(context, size: 15),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(l10n.plus_coach_briefing_sub, style: sheetBodyStyle(context)),
+          const SizedBox(height: 10),
+          FuelButton(
+            label: generating
+                ? l10n.plus_coach_generating
+                : l10n.plus_coach_generate_briefing,
+            icon: LucideIcons.sparkles,
+            tonal: true,
+            // plus: keep the card open so the fresh briefing is visible.
+            onPressed: generating
+                ? null
+                : () {
+                    setState(() => _expanded = true);
+                    generateCoachBriefing(context, controller);
+                  },
+          ),
           if (controller.briefingError != null) ...[
             const SizedBox(height: 8),
             Text(

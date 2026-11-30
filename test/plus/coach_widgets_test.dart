@@ -73,6 +73,72 @@ void main() {
       expect(find.text('Brief text here'), findsOneWidget);
       expect(find.text('Refresh'), findsOneWidget);
     });
+
+    // plus: briefing collapse — after today's briefing was read once the
+    // card folds to a one-line "tap to read" row; tapping expands it in
+    // place and the read marker persists for the day.
+    testWidgets('read briefing collapses to a one-line row', (tester) async {
+      await tester.runAsync(() async {
+        await _seedCoachProvider();
+        await LocalStore.writeCoachReport(CoachReport(
+          id: 'r1',
+          kind: CoachReport.kindDailyBriefing,
+          localDate: fuelDayKey(AppClock.today()),
+          content: 'Brief text here',
+          contextFingerprint: 'stale',
+          generatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          providerName: 'P',
+        ));
+        await LocalStore.writeSetting(
+          'coachBriefingReadDay',
+          fuelDayKey(AppClock.today()),
+        );
+      });
+      await pumpScreen(
+        tester,
+        const Scaffold(body: CoachBriefingCard()),
+      );
+      expect(find.text('Daily briefing · tap to read'), findsOneWidget);
+      expect(find.text('Brief text here'), findsNothing);
+      expect(find.text('Refresh'), findsNothing);
+
+      await tester.tap(find.text('Daily briefing · tap to read'));
+      await tester.pumpAndSettle();
+      expect(find.text('Brief text here'), findsOneWidget);
+      expect(find.text('Refresh'), findsOneWidget);
+    });
+
+    testWidgets('unread briefing shows expanded and marks itself read',
+        (tester) async {
+      await tester.runAsync(() async {
+        await _seedCoachProvider();
+        await LocalStore.writeCoachReport(CoachReport(
+          id: 'r1',
+          kind: CoachReport.kindDailyBriefing,
+          localDate: fuelDayKey(AppClock.today()),
+          content: 'Brief text here',
+          contextFingerprint: 'stale',
+          generatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          providerName: 'P',
+        ));
+      });
+      await pumpScreen(
+        tester,
+        const Scaffold(body: CoachBriefingCard()),
+      );
+      expect(find.text('Brief text here'), findsOneWidget);
+
+      // The first expanded display writes today's read marker, so the
+      // next visit starts collapsed.
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+      expect(
+        LocalStore.setting('coachBriefingReadDay', ''),
+        fuelDayKey(AppClock.today()),
+      );
+    });
   });
 
   group('CoachChatPage', () {

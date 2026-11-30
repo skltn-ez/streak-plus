@@ -2239,6 +2239,8 @@
     }
   },
   "plus_coach_briefing_error": "Couldn't generate the briefing. Try again later.",
+  "plus_coach_briefing_collapsed": "Daily briefing · tap to read",
+  "plus_coach_briefing_hide": "Hide briefing",
   "plus_coach_suggestion_target": "Suggested target change",
   "plus_coach_suggestion_from_to": "{from} → {to}",
   "@plus_coach_suggestion_from_to": {
