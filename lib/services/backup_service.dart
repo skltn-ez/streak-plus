@@ -34,6 +34,9 @@ import 'package:streak/features/wallet/data/wallet_transaction.dart';
 // plus: phase 4 coach (provider records only — API keys never back up)
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
+// plus: phase 4 coach (lane U)
+import 'package:streak/features/coach/data/coach_message.dart';
+import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/services/vault_writer.dart';
 
 const _kBackupVersion = 2;
@@ -72,6 +75,9 @@ class BackupData {
     // plus: phase 4 coach
     this.coachProviders = const [],
     this.coachSettings,
+    // plus: phase 4 coach (lane U)
+    this.coachMessages = const [],
+    this.coachReports = const [],
   });
 
   final List<Habit> habits;
@@ -104,6 +110,9 @@ class BackupData {
   // plus: phase 4 coach — provider records carry no API keys by design.
   final List<CoachProvider> coachProviders;
   final CoachSettings? coachSettings;
+  // plus: phase 4 coach (lane U) — chat history + briefing cache.
+  final List<CoachChatMessage> coachMessages;
+  final List<CoachReport> coachReports;
 
   bool get isEmpty =>
       habits.isEmpty &&
@@ -124,6 +133,9 @@ class BackupData {
       // plus: phase 4 coach
       coachProviders.isEmpty &&
       coachSettings == null &&
+      // plus: phase 4 coach (lane U)
+      coachMessages.isEmpty &&
+      coachReports.isEmpty &&
       plusProfile == null;
 }
 
@@ -174,6 +186,13 @@ class BackupService {
             .map((p) => p.toMap())
             .toList(),
         'plusCoachSettings': LocalStore.readCoachSettings()?.toMap(),
+        // plus: phase 4 coach (lane U)
+        'plusCoachMessages': LocalStore.readCoachMessages()
+            .map((m) => m.toMap())
+            .toList(),
+        'plusCoachReports': LocalStore.readCoachReports()
+            .map((r) => r.toMap())
+            .toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -219,6 +238,9 @@ class BackupService {
       // plus: phase 4 coach
       LocalStore.readCoachProviders().isNotEmpty ||
       LocalStore.readCoachSettings() != null ||
+      // plus: phase 4 coach (lane U)
+      LocalStore.readCoachMessages().isNotEmpty ||
+      LocalStore.readCoachReports().isNotEmpty ||
       LocalStore.readPlusProfile() != null;
 
   static Future<void> safetyCopy() async {
@@ -548,6 +570,12 @@ class BackupService {
         skipped++;
       }
     }
+    // plus: phase 4 coach (lane U) — absent keys in old backups parse
+    // as empty.
+    final coachMessages =
+        collect(root['plusCoachMessages'], CoachChatMessage.fromMap);
+    final coachReports =
+        collect(root['plusCoachReports'], CoachReport.fromMap);
     final data = BackupData(
       habits: habits,
       notes: collect(root['notes'], HabitNote.fromMap),
@@ -581,6 +609,9 @@ class BackupService {
       // plus: phase 4 coach
       coachProviders: coachProviders,
       coachSettings: coachSettings,
+      // plus: phase 4 coach (lane U)
+      coachMessages: coachMessages,
+      coachReports: coachReports,
     );
 
     if (data.isEmpty && data.deleted.isEmpty) {

@@ -33,6 +33,9 @@ import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/widgets/day_actions_sheet.dart';
 import 'package:streak/features/island/state/island_controller.dart';
+// plus: phase 4 coach
+import 'package:streak/features/coach/state/coach_chat_controller.dart';
+import 'package:streak/features/coach/state/coach_providers_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
@@ -226,6 +229,18 @@ void _run() {
             );
             return controller;
           },
+        ),
+        // plus: phase 4 coach — providers/settings first, then the chat
+        // controller which snapshots all of them for the context JSON.
+        ChangeNotifierProvider(create: (_) => CoachProvidersController()),
+        ChangeNotifierProvider(
+          create: (context) => CoachChatController(
+            providers: context.read<CoachProvidersController>(),
+            fuel: context.read<FuelController>(),
+            nutrition: context.read<NutritionController>(),
+            wallet: context.read<WalletController>(),
+            habits: context.read<HabitsController>(),
+          ),
         ),
       ],
       child: DeskIslandHost.supported

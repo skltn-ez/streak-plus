@@ -11,6 +11,8 @@ import 'package:streak/services/notification_service.dart';
 import 'package:streak/features/wallet/data/wallet_settings.dart';
 // plus: phase 4 coach
 import 'package:streak/features/coach/data/coach_settings.dart';
+// plus: phase 4 coach (lane U) — message/report types are inferred at
+// the _records call sites; no explicit references needed here.
 import 'package:streak/services/plus/secure_key_store.dart';
 
 class FolderSync {
@@ -240,6 +242,12 @@ class FolderSync {
         brought++;
       }
     }
+    // plus: phase 4 coach (lane U) — messages/reports merge per-id like
+    // todos; clear-history deletions propagate through _removed stamps.
+    brought += await _records(data.coachMessages, stamps, (m) => m.id,
+        LocalStore.coachMessage, (m) => m.toMap(), LocalStore.writeCoachMessage);
+    brought += await _records(data.coachReports, stamps, (r) => r.id,
+        LocalStore.coachReport, (r) => r.toMap(), LocalStore.writeCoachReport);
     final theirProfile = data.plusProfile;
     if (theirProfile != null) {
       final ourProfile = LocalStore.readPlusProfile();
@@ -371,6 +379,15 @@ class FolderSync {
     if (id == coachSettingsRecordId &&
         LocalStore.readCoachSettings() != null) {
       await LocalStore.removeCoachSettings();
+      return true;
+    }
+    // plus: phase 4 coach (lane U)
+    if (LocalStore.coachMessage(id) != null) {
+      await LocalStore.removeCoachMessage(id);
+      return true;
+    }
+    if (LocalStore.coachReport(id) != null) {
+      await LocalStore.removeCoachReport(id);
       return true;
     }
     return false;

@@ -51,6 +51,9 @@ const _boxNames = [
   'plus_wallet_settings',
   'plus_coach_providers',
   'plus_coach_settings',
+  // plus: phase 4 coach (lane U)
+  'plus_coach_messages',
+  'plus_coach_reports',
 ];
 
 void _expectNoSecretAnywhere(String secret) {

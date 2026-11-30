@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/core/database/local_store.dart';
+import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
+import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/services/backup_service.dart';
 import 'package:streak/services/folder_sync.dart';
@@ -37,9 +39,33 @@ String _exportedPayload() {
     'plusCoachProviders':
         LocalStore.readCoachProviders().map((p) => p.toMap()).toList(),
     'plusCoachSettings': LocalStore.readCoachSettings()?.toMap(),
+    // plus: phase 4 coach (lane U)
+    'plusCoachMessages':
+        LocalStore.readCoachMessages().map((m) => m.toMap()).toList(),
+    'plusCoachReports':
+        LocalStore.readCoachReports().map((r) => r.toMap()).toList(),
   };
   return const JsonEncoder.withIndent('  ').convert(payload);
 }
+
+CoachChatMessage _message(String id, {String role = 'user'}) =>
+    CoachChatMessage(
+      id: id,
+      role: role,
+      content: 'content-$id',
+      createdAtMs: 100,
+      localDate: '2025-01-01',
+    );
+
+CoachReport _report(String id) => CoachReport(
+      id: id,
+      kind: CoachReport.kindDailyBriefing,
+      localDate: '2025-01-01',
+      content: 'briefing-$id',
+      contextFingerprint: 'fp-$id',
+      generatedAtMs: 200,
+      providerName: 'P',
+    );
 
 Future<void> _seedCoach() async {
   await LocalStore.writeCoachProvider(_provider('p1', active: true));
@@ -51,6 +77,12 @@ Future<void> _seedCoach() async {
     disclosureAcceptedAt: 777,
     updatedAt: 300,
   ));
+  // plus: phase 4 coach (lane U) — chat history + briefing cache.
+  await LocalStore.writeCoachMessage(_message('m1'));
+  await LocalStore.writeCoachMessage(
+    _message('m2', role: CoachChatMessage.roleAssistant),
+  );
+  await LocalStore.writeCoachReport(_report('r1'));
 }
 
 void main() {
@@ -66,6 +98,10 @@ void main() {
     expect(data.coachSettings!.coachName, 'Sage');
     expect(data.coachSettings!.shareSpendingWithCoach, isTrue);
     expect(data.coachSettings!.disclosureAcceptedAt, 777);
+    // plus: lane U — chat history + briefing cache round-trip too.
+    expect(data.coachMessages, hasLength(2));
+    expect(data.coachReports, hasLength(1));
+    expect(data.coachReports.single.content, 'briefing-r1');
 
     final active = data.coachProviders.firstWhere((p) => p.id == 'p1');
     expect(active.isActive, isTrue);
@@ -75,11 +111,19 @@ void main() {
     await LocalStore.wipeContent();
     expect(LocalStore.readCoachProviders(), isEmpty);
     expect(LocalStore.readCoachSettings(), isNull);
+    expect(LocalStore.readCoachMessages(), isEmpty);
+    expect(LocalStore.readCoachReports(), isEmpty);
     for (final provider in data.coachProviders) {
       await LocalStore.writeCoachProvider(provider);
     }
     if (data.coachSettings case final settings?) {
       await LocalStore.writeCoachSettings(settings);
+    }
+    for (final message in data.coachMessages) {
+      await LocalStore.writeCoachMessage(message);
+    }
+    for (final report in data.coachReports) {
+      await LocalStore.writeCoachReport(report);
     }
 
     expect(LocalStore.readCoachProviders(), hasLength(2));
@@ -87,6 +131,8 @@ void main() {
     expect(back.coachName, 'Sage');
     expect(back.personality, 'Be brief');
     expect(back.disclosureAcceptedAt, 777);
+    expect(LocalStore.readCoachMessages(), hasLength(2));
+    expect(LocalStore.readCoachReports().single.id, 'r1');
   });
 
   test('a backup holding only coach data is not treated as empty', () {
@@ -157,8 +203,20 @@ void main() {
         coachName: 'Remote',
         updatedAt: 50,
       ).toMap(),
+      'plusCoachMessages': [
+        _message('remote-m').toMap(),
+        // Identical content under the same id — must not duplicate.
+        _message('shared-m').toMap(),
+      ],
+      'plusCoachReports': [_report('remote-r').toMap()],
     };
     await LocalStore.writeCoachProvider(_provider('local1', updatedAt: 500));
+    // plus: lane U — messages/reports merge per-id too. A local-only
+    // message must survive; a remote-only one must land; an identical
+    // shared id must not duplicate.
+    await LocalStore.writeCoachMessage(_message('local-m'));
+    await LocalStore.writeCoachMessage(_message('shared-m'));
+    await LocalStore.writeCoachReport(_report('local-r'));
     await File(
       '${dir.path}/streak_backup_2025-01-01_00-00-00_other-device.json',
     ).writeAsString(const JsonEncoder().convert(payload));
@@ -171,6 +229,15 @@ void main() {
     expect(LocalStore.coachProvider('local1')!.updatedAt, 500);
     // Settings: local updatedAt 900 > remote 50 → local wins.
     expect(LocalStore.readCoachSettings()!.coachName, 'Local');
+    // Messages: remote-only lands, local-only kept, shared id not duped.
+    expect(LocalStore.coachMessage('remote-m'), isNotNull);
+    expect(LocalStore.coachMessage('local-m'), isNotNull);
+    expect(
+      LocalStore.readCoachMessages().where((m) => m.id == 'shared-m'),
+      hasLength(1),
+    );
+    expect(LocalStore.coachReport('remote-r'), isNotNull);
+    expect(LocalStore.coachReport('local-r'), isNotNull);
 
     // Now a NEWER remote settings row wins on the next pull.
     await File(
