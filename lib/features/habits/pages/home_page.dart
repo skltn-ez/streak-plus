@@ -61,6 +61,9 @@ import 'package:streak/features/habits/widgets/day_actions_sheet.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
+// plus: "+" chooser opens the shared to-do editor.
+import 'package:streak/features/todos/pages/todo_editor_page.dart';
+import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/fuel/pages/fuel_page.dart';
 // plus: phase-2 calories-left Today card.
@@ -93,6 +96,26 @@ void _openNewHabit() {
   );
   _newHabitForm = route;
   AppNavigator.pushRoute(route);
+}
+
+// plus: the Today "+" FAB opens a small chooser — a new habit or a new
+// to-do — instead of jumping straight into the habit form. The shared
+// option sheet dismisses on a swipe down or an outside tap.
+void _openAddSheet(BuildContext context) {
+  showOptionSheet(
+    context,
+    title: context.l10n.new_label,
+    icons: const [LucideIcons.repeat, LucideIcons.listChecks],
+    options: [context.l10n.new_habit, context.l10n.todo_new],
+    index: -1,
+    onSelected: (index) {
+      if (index == 0) {
+        _openNewHabit();
+      } else {
+        openTodoEditor(context);
+      }
+    },
+  );
 }
 
 class _HomePageState extends State<HomePage> with ShortcutHost {
@@ -453,7 +476,7 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
           : AddFab(
               icon: LucideIcons.plus,
               label: context.l10n.new_label,
-              onPressed: _openNewHabit,
+              onPressed: () => _openAddSheet(context),
             ),
       appBar: AppBar(
         title: _reordering
