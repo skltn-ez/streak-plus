@@ -44,6 +44,10 @@ does and adds fitness, nutrition, an AI coach and a personal inbox.
 - UI: reuse the shared kits in `lib/core` (`express/`, `minimal/`, `widgets/`, `app/theme`).
   Streak has several design styles; every new screen must render correctly in all of them.
   No new colour/size constants outside the theme tokens.
+- Segmented tab controls (Plan, Fuel, any future segment pages) must be swipeable: wrap the
+  pages in `SegmentPager` (`lib/core/widgets/segment_pager.dart`) so a horizontal swipe
+  switches segments, the control tracks the finger, taps still work, inner horizontal
+  scrollers keep their own gestures, and reduce-motion jumps instantly. Mark edits `// plus:`.
 - Upstream's known traps (CONTRIBUTING.md "Good to know") apply to new code too: bounded
   date walks, no disposing controllers after `await showDialog`, keep `com.dexterous.**` in
   proguard, schedule reminders before syncing widgets, Glance renders max 10 children per Row/Column.

@@ -560,6 +560,9 @@ class MinimalSegmented extends StatelessWidget {
     required this.onChanged,
     this.expand = false,
     this.enabled = true,
+    // plus: live page position from a SegmentPager; the expand track then
+    // follows the finger instead of animating to [index] on its own.
+    this.fraction,
   });
 
   final List<String> options;
@@ -567,6 +570,7 @@ class MinimalSegmented extends StatelessWidget {
   final ValueChanged<int> onChanged;
   final bool expand;
   final bool enabled;
+  final double? fraction;
 
   @override
   Widget build(BuildContext context) {
@@ -603,14 +607,21 @@ class MinimalSegmented extends StatelessWidget {
   }
 
   Widget _track(BuildContext context, ColorScheme scheme, double cell) {
+    // plus: pager-driven fraction positions the thumb continuously.
+    final pos = (fraction ?? index.toDouble()).clamp(
+      0.0,
+      (options.length - 1).toDouble(),
+    );
     return SizedBox(
       height: 32,
       child: Stack(
         children: [
           AnimatedPositioned(
-            duration: const Duration(milliseconds: 260),
+            duration: fraction == null
+                ? const Duration(milliseconds: 260)
+                : Duration.zero,
             curve: Curves.easeOutCubic,
-            left: cell * index,
+            left: cell * pos,
             width: cell,
             top: 0,
             bottom: 0,

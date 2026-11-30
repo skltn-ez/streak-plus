@@ -14,12 +14,16 @@ class ExpressTabs extends StatefulWidget {
     required this.index,
     required this.onChanged,
     this.height = 46,
+    // plus: live page position from a SegmentPager; the thumb then tracks
+    // the finger/page directly instead of running its own slide animation.
+    this.fraction,
   });
 
   final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
   final double height;
+  final double? fraction;
 
   @override
   State<ExpressTabs> createState() => _ExpressTabsState();
@@ -75,11 +79,20 @@ class _ExpressTabsState extends State<ExpressTabs>
               AnimatedBuilder(
                 animation: _slide,
                 builder: (context, _) {
-                  final travel = (_to - _from).abs().clamp(0.0, 2.0);
-                  final wobble =
-                      math.sin(math.pi * _slide.value) * 0.13 * travel;
+                  // plus: a pager-driven fraction positions the thumb
+                  // continuously (no wobble); otherwise the slide animation.
+                  final tracked = widget.fraction;
+                  final pos = tracked == null
+                      ? _position
+                      : tracked.clamp(0.0, (count - 1).toDouble());
+                  final travel = tracked == null
+                      ? (_to - _from).abs().clamp(0.0, 2.0)
+                      : 0.0;
+                  final wobble = tracked == null
+                      ? math.sin(math.pi * _slide.value) * 0.13 * travel
+                      : 0.0;
                   final width = slot * (1 + wobble);
-                  final left = (_position * slot - slot * wobble / 2).clamp(
+                  final left = (pos * slot - slot * wobble / 2).clamp(
                     0.0,
                     box.maxWidth - 8 - width,
                   );

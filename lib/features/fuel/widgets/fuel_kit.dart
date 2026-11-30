@@ -36,11 +36,15 @@ class FuelSegmentBar extends StatelessWidget {
     required this.index,
     required this.onChanged,
     this.expand = false,
+    // plus: live page position from a SegmentPager (minimal track only —
+    // the classic cells and express chips highlight per index).
+    this.fraction,
   });
 
   final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
+  final double? fraction;
 
   /// Stretch cells to fill the available width (page-level segments).
   /// When false the bar sizes to its content (inline toggles like kg/lb).
@@ -67,6 +71,7 @@ class FuelSegmentBar extends StatelessWidget {
         index: index,
         onChanged: onChanged,
         expand: expand,
+        fraction: fraction,
       );
     }
     return _ClassicSegmentBar(

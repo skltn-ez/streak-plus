@@ -7,6 +7,7 @@ import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/minimal/minimal_kit.dart';
 import 'package:streak/core/routing/app_navigator.dart';
+import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/features/fuel/pages/goals_page.dart';
 // plus: phase 2 nutrition segment
 import 'package:streak/features/fuel/pages/nutrition_page.dart';
@@ -15,17 +16,11 @@ import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 
 /// Fuel tab shell (Streak+ phase 1+2): a slim segment bar switching between
-/// the implemented segments — Nutrition, Weight and Goals. Later phases
-/// append more segments to [_segments]; keep the bar and body swap generic.
-class FuelPage extends StatefulWidget {
+/// the implemented segments — Nutrition, Weight and Goals — inside a
+/// SegmentPager so horizontal swipes switch segments too. Later phases
+/// append more segments to [segments]; keep the bar and pages generic.
+class FuelPage extends StatelessWidget {
   const FuelPage({super.key});
-
-  @override
-  State<FuelPage> createState() => _FuelPageState();
-}
-
-class _FuelPageState extends State<FuelPage> {
-  int _segment = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +30,7 @@ class _FuelPageState extends State<FuelPage> {
     final express = settings.isExpressStyle;
 
     // plus: phase 2 — Nutrition is the first segment (Nutrition · Weight ·
-    // Goals); _segment 0 therefore opens Nutrition.
+    // Goals); page 0 therefore opens Nutrition.
     final segments = [
       l10n.plus_nutrition_segment,
       l10n.plus_fuel_weight_segment,
@@ -47,40 +42,41 @@ class _FuelPageState extends State<FuelPage> {
       const GoalsPage(),
     ];
 
-    final segmentBar = FuelSegmentBar(
-      labels: segments,
-      index: _segment,
-      onChanged: (i) => setState(() => _segment = i),
-      expand: true,
-    );
-
     final safe = context.safeInsets;
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (minimal || express)
+    final body = SegmentPager(
+      children: bodies,
+      headerBuilder: (context, index, fraction, onSelect) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (minimal || express)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                20 + safe.left,
+                minimal ? 14 : 4,
+                20 + safe.right,
+                0,
+              ),
+              child: minimal
+                  ? MinimalTitle(title: l10n.plus_fuel)
+                  : ExpressHeadline(title: l10n.plus_fuel),
+            ),
           Padding(
             padding: EdgeInsets.fromLTRB(
               20 + safe.left,
-              minimal ? 14 : 4,
+              2,
               20 + safe.right,
-              0,
+              12,
             ),
-            child: minimal
-                ? MinimalTitle(title: l10n.plus_fuel)
-                : ExpressHeadline(title: l10n.plus_fuel),
+            child: FuelSegmentBar(
+              labels: segments,
+              index: index,
+              fraction: fraction,
+              onChanged: onSelect,
+              expand: true,
+            ),
           ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            20 + safe.left,
-            2,
-            20 + safe.right,
-            12,
-          ),
-          child: segmentBar,
-        ),
-        Expanded(child: bodies[_segment]),
-      ],
+        ],
+      ),
     );
 
     if (express) {

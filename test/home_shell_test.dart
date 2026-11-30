@@ -104,8 +104,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PlanPage), findsOneWidget);
     expect(find.text('To-Do'), findsWidgets);
-    // plus: the unselected IndexedStack segment stays offstage.
-    expect(find.byType(TodosPage, skipOffstage: false), findsOneWidget);
+    // plus: SegmentPager builds segment pages lazily — open To-Do to see it.
+    await tester.tap(find.text('To-Do'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TodosPage), findsOneWidget);
   });
 
   testWidgets('swiping no longer jumps to another tab', (tester) async {
