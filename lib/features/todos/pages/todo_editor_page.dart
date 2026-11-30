@@ -13,8 +13,6 @@ import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/utils/cover_storage.dart';
 import 'package:streak/core/utils/amount_format.dart';
-import 'package:streak/core/widgets/app_confirm_dialog.dart';
-import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/core/widgets/cover_image.dart';
 import 'package:streak/core/widgets/time_picker.dart';
 import 'package:streak/features/habits/data/category.dart';
@@ -89,7 +87,8 @@ class _Item {
 class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
   @override
   Map<AppShortcut, VoidCallback> get shortcuts => {
-        AppShortcut.save: () => Navigator.of(context).pop(),
+        // plus: save shortcut persists and closes like the back button.
+        AppShortcut.save: _close,
         AppShortcut.create: () {},
         AppShortcut.createFolder: () {},
         AppShortcut.find: () {},
@@ -126,8 +125,8 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
   Future<void>? _creating;
   Timer? _pending;
   late final AppLifecycleListener _life;
-  late final String _opened;
-  late final String _openedUndone;
+  // plus: autosave — subtle "Saved" marker; false while edits are pending.
+  final _saved = ValueNotifier<bool>(false);
 
   void _edit(VoidCallback change) {
     setState(change);
@@ -172,36 +171,22 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
 
   void _schedule() {
     if (_gone) return;
+    _saved.value = false;
     _pending?.cancel();
-    _pending = Timer(const Duration(milliseconds: 600), _persist);
+    _pending = Timer(const Duration(milliseconds: 500), _persist);
   }
 
-  String _snapshot({bool? done}) => jsonEncode([
-        _title.text.trim(),
-        _body.text.trim(),
-        _date,
-        _minutes,
-        _remindBefore,
-        _estimate,
-        _focusOnly,
-        _priority.name,
-        _paper,
-        _cover,
-        done ?? _done,
-        _pinned,
-        _repeat?.toMap(),
-        _photos,
-        _tags,
-        _project,
-        [for (final step in _steps) step.toMap()],
-      ]);
+  void _markSaved() {
+    if (mounted && !_gone) _saved.value = true;
+  }
 
   @override
   void initState() {
     super.initState();
-    _opened = _snapshot();
-    _openedUndone = _snapshot(done: false);
     _todos = context.read<TodosController>();
+    // plus: an existing to-do is already saved; a new one flips to
+    // "Saved" after its first autosave lands.
+    _saved.value = widget.todo != null;
     _life = AppLifecycleListener(onInactive: _persist);
     _title.addListener(_schedule);
     _title.addListener(_suggest);
@@ -232,6 +217,7 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
     if (!_gone) _leave();
     _pending?.cancel();
     _life.dispose();
+    _saved.dispose();
     _title.dispose();
     _body.dispose();
     _titleFocus.dispose();
@@ -285,7 +271,9 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
     await _creating;
     final existing = _existing;
     if (existing == null) {
-      if (empty) return;
+      // plus: a new to-do is created on the first non-empty title —
+      // body, steps or photos alone never create one.
+      if (title.isEmpty) return;
       final creating = _todos
           .create(
             text: text,
@@ -307,10 +295,17 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
           .then((todo) => _existing = todo);
       _creating = creating;
       await creating;
+      _markSaved();
       return;
     }
-    if (empty) {
-      if (leaving) await _todos.remove(existing.id);
+    // plus: a to-do created in this session is discarded on close when
+    // its title ends up empty; upstream to-dos keep the old rule (an
+    // emptied to-do is removed on leave).
+    final isNew = widget.todo == null;
+    if (empty || (leaving && isNew && title.isEmpty)) {
+      if (leaving) {
+        await (isNew ? _todos.discard(existing.id) : _todos.remove(existing.id));
+      }
       return;
     }
     final updated = existing.copyWith(
@@ -337,9 +332,13 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
       doneAt: done && !existing.done ? DateTime.now() : null,
       clearDoneAt: !done,
     );
-    if (jsonEncode(updated.toMap()) == jsonEncode(existing.toMap())) return;
+    if (jsonEncode(updated.toMap()) == jsonEncode(existing.toMap())) {
+      _markSaved();
+      return;
+    }
     _existing = updated;
     await _todos.update(updated);
+    _markSaved();
   }
 
   Future<void> _delete() async {
@@ -356,31 +355,12 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
     if (await confirmTrash(context, 1)) await _delete();
   }
 
-  Future<void> _close() async {
-    if (_snapshot() == _opened || _snapshot(done: false) == _openedUndone) {
-      Navigator.of(context).pop();
-      return;
-    }
-    final discard = await showAppConfirmDialog(
-      context,
-      title: context.l10n.discard_changes,
-      message: context.l10n.todo_discard_body,
-      confirmLabel: context.l10n.discard,
-      cancelLabel: context.l10n.keep_editing,
-      extraLabel: context.l10n.save,
-      onExtra: () {
-        if (mounted) Navigator.of(context).pop();
-      },
-      icon: LucideIcons.undo2,
-    );
-    if (discard != true || !mounted) return;
-    final original = widget.todo;
-    if (original == null) return _delete();
-    _gone = true;
-    _pending?.cancel();
-    await _creating;
-    await _todos.update(original);
-    if (mounted) Navigator.of(context).pop(false);
+  // plus: autosave — closing (back button, swipe, backgrounded app)
+  // persists whatever is on screen via dispose → _leave; there is no
+  // Save button and no discard prompt. An untouched new to-do simply
+  // never gets created.
+  void _close() {
+    Navigator.of(context).pop();
   }
 
   Future<void> _pickDate() async {
@@ -757,9 +737,41 @@ class _TodoEditorPageState extends State<TodoEditorPage> with ShortcutHost {
                                 ink: ink,
                                 onTap: _confirmDelete,
                               ),
-                            const SizedBox(width: 6),
-                            _SaveButton(
-                              onTap: () => Navigator.of(context).pop(),
+                            // plus: autosave — a subtle "Saved" marker
+                            // replaces the old Save button.
+                            ValueListenableBuilder<bool>(
+                              valueListenable: _saved,
+                              builder: (context, saved, _) =>
+                                  AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 180),
+                                child: saved
+                                    ? Padding(
+                                        key: const ValueKey('saved'),
+                                        padding:
+                                            const EdgeInsets.only(right: 10),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              LucideIcons.check,
+                                              size: 14,
+                                              color: soft,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              context.l10n.plus_todo_saved,
+                                              style: TextStyle(
+                                                color: soft,
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(
+                                        key: ValueKey('none'),
+                                      ),
+                              ),
                             ),
                           ],
                         ),
@@ -1057,48 +1069,6 @@ InputDecoration _bare(String hint, Color soft) => InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(color: soft),
     );
-
-class _SaveButton extends StatelessWidget {
-  const _SaveButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colors;
-    return Semantics(
-      button: true,
-      label: context.l10n.save,
-      excludeSemantics: true,
-      child: Material(
-        color: scheme.primary,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(LucideIcons.check, size: 18, color: scheme.onPrimary),
-                const SizedBox(width: 6),
-                Text(
-                  context.l10n.save,
-                  style: sheetActionStyle(
-                    context,
-                    size: 14.5,
-                    color: scheme.onPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _Tool extends StatelessWidget {
   const _Tool({

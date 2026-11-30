@@ -24,6 +24,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // plus: autosave — the editor persists as you type and on close; there
+  // is no Save button and no discard prompt.
   testWidgets('checking a to-do off and going back asks nothing',
       (tester) async {
     await openLamp(tester);
@@ -37,17 +39,17 @@ void main() {
     expect(LocalStore.readTodos().single.done, isTrue);
   });
 
-  testWidgets('the leave warning can save and close', (tester) async {
+  testWidgets('edits autosave and back closes without asking',
+      (tester) async {
     await openLamp(tester);
     await tester.enterText(find.byType(TextField).first, 'Buy two lamps');
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)));
     await back(tester);
-
-    expect(find.text('Discard changes?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Save'));
-    await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 800));
 
+    expect(find.text('Discard changes?'), findsNothing);
     expect(find.byType(TodoEditorPage), findsNothing);
     expect(find.text('Buy two lamps'), findsOneWidget);
   });

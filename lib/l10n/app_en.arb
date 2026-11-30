@@ -2345,5 +2345,6 @@
   "plus_cal_unhide_class": "Unhide",
   "plus_cal_from_calendar": "From your calendar",
   "plus_cal_open_failed": "Couldn't open the calendar app.",
-  "plus_cal_account_local": "This device"
+  "plus_cal_account_local": "This device",
+  "plus_todo_saved": "Saved"
 }
