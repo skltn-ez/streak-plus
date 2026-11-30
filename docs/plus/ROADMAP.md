@@ -1,7 +1,7 @@
 # Streak+ Roadmap
 
-Goal: one personal app for habits (Streak), body, food, training, an AI coach and a personal
-inbox. Order is chosen so it becomes useful daily as early as possible.
+Goal: one personal app for habits (Streak), body, food, training and an AI coach.
+Order is chosen so it becomes useful daily as early as possible.
 Behaviour and rules come from `C:\dev\flightdeck\docs` (read-only). Each phase starts with a
 spec in `docs/plus/<phase>.md`.
 
@@ -11,7 +11,6 @@ spec in `docs/plus/<phase>.md`.
 - Fuel: Nutrition · Training · Weight · Progress segments. Icon: flame.
 - Wallet: expenses/income vs a monthly budget (Phase 3). Icon: wallet.
 - Insights: Streak's Stats now; the AI coach joins in Phase 6.
-- Inbox is NOT a tab: it gets an icon with an unread badge in the Today header (Phase 7).
 - Settings moves to a gear button top-right; Coach gets a sparkle button top-right on every screen (Phase 6).
 - Every tab must work in all of Streak's design styles. Tabs with a segmented control swipe between
   segments via the shared `SegmentPager` (`lib/core/widgets/segment_pager.dart`).
@@ -26,14 +25,14 @@ spec in `docs/plus/<phase>.md`.
 | 4 | Training | Beginner programme, template editor with revisions and per-exercise rest, session logging with snapshots, rest timer, progression suggestions (user-confirmed) | PLAN §4.3, FEATURES-v1.1 |
 | 5 | Progress | Weekly checks (28-day slope, bands), target proposals, low-intake check-in, maintenance estimate, body measurements | PLAN §2.3–2.6, §4.6, FEATURES-v1.3 |
 | 6 | AI coach | OpenAI-compatible providers (base URL, key, model), test connection, context summary (no raw data, no keys), chat + daily briefing, suggestions as confirm cards, opt-in spending summary (category totals only) | COACH-PLAN.md. First phase that adds INTERNET permission |
-| 7 | Inbox | Android share target (text, links, images from Instagram etc.), optional screenshot-folder import, local storage, tags/search, AI analysis and summaries via the coach provider; icon + unread badge in Today header (not a tab) | New spec; all processing opt-in |
-| 8 | Widgets & polish | Glance widgets for calories/macros and next workout, shareable progress card, final UI pass | Reuse upstream widget plumbing |
-| 9 | SMS reader + accounts | READ_SMS opt-in, on-device pattern parsing for Nepali banks/wallets (eSewa, Khalti, IME Pay etc.), optional AI fallback (opt-in, sends text off-device), review queue (never auto-save), ignore OTP/promo SMS; small accounts section with income/expense by source | Final phase; SMS permission added in its own commit |
+| 7 | Widgets & polish | Glance widgets for calories/macros and next workout, shareable progress card, final UI pass | Reuse upstream widget plumbing |
+| 8 | SMS reader + accounts | READ_SMS opt-in, on-device pattern parsing for Nepali banks/wallets (eSewa, Khalti, IME Pay etc.), optional AI fallback (opt-in, sends text off-device), review queue (never auto-save), ignore OTP/promo SMS; small accounts section with income/expense by source | Final phase; SMS permission added in its own commit |
 
 ## Later (not planned)
 
 - Local-only progress photos (Phase 4).
 - Barcode lookup via Open Food Facts, opt-in (Phase 7).
+- Inbox — not planned, Albo covers saves.
 
 Rules for every phase: follow `AGENTS.md`; Hive boxes + backup + folder sync + round-trip test for
 all new data; tests for every date/number rule; `flutter analyze` and `flutter test` green;

@@ -2,7 +2,7 @@
 
 Streak+ is a **personal fork** of [Streak](https://github.com/InlitX/streak) by InlitX
 (GPL-3.0 + attribution term, see `ADDITIONAL_TERMS.md`). It keeps everything Streak
-does and adds fitness, nutrition, an AI coach and a personal inbox.
+does and adds fitness, nutrition, a wallet and an AI coach.
 
 ## Hard rules
 - **Never** open pull requests, issues or comments on `InlitX/streak`, and never push to `upstream`.
@@ -79,7 +79,7 @@ does and adds fitness, nutrition, an AI coach and a personal inbox.
 
 ## Network
 - Upstream Streak has no INTERNET permission. Plus adds it **once**, in its own commit, for
-  opt-in features only (AI coach, barcode lookup, inbox analysis). Every network feature is
+  opt-in features only (AI coach, SMS parsing fallback). Every network feature is
   off by default, works only after the user enables it, and the rest of the app works offline.
 - API keys live in Android secure storage (Keystore-backed), never in Hive, logs, backups or prompts.
 - No analytics, ads or tracking.
