@@ -51,3 +51,6 @@ app.*.map.json
 
 # Kotlin compiler cache
 /android/.kotlin/
+
+# plus: plugin gradle reports (device_calendar_plus etc.)
+/android/build/
