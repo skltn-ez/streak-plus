@@ -63,6 +63,8 @@ import 'package:streak/features/statistics/pages/statistics_page.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/fuel/pages/fuel_page.dart';
+// plus: phase-2 calories-left Today card.
+import 'package:streak/features/fuel/widgets/calories_left_card.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/widgets/glass.dart';
 import 'package:streak/core/widgets/morph_menu.dart';
@@ -775,6 +777,12 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                                           flex: 2,
                                           child: PerfectStreakTile(habits: all),
                                         ),
+                                        // plus: calories-left mini card beside the Today tiles.
+                                        const SizedBox(width: 12),
+                                        const Expanded(
+                                          flex: 2,
+                                          child: CaloriesLeftCard(),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -816,6 +824,11 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                         if (!minimal) const SizedBox(height: 8),
                         if (!minimal && settings.showTodayProgress)
                           TodayProgress(done: done, total: total, ratio: ratio),
+                        // plus: calories-left card under the progress readout.
+                        if (settings.showTodayProgress) ...[
+                          const SizedBox(height: 12),
+                          const CaloriesLeftCard(compact: true),
+                        ],
                         if (!minimal &&
                             settings.cardActivity &&
                             settings.viewSwitcher) ...[
@@ -848,11 +861,25 @@ class _HomePageState extends State<HomePage> with ShortcutHost {
                       ),
                     )
                   : null;
+              // plus: express has no Today tile row, so the calories-left
+              // card sits under its hero (classic/minimal get it inside
+              // TodayHeaderSwitch).
+              final Widget headerWithCard =
+                  express && settings.showTodayProgress && !_reordering
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        header,
+                        const SizedBox(height: 12),
+                        const CaloriesLeftCard(compact: true),
+                      ],
+                    )
+                  : header;
               final headed = strip == null
-                  ? header
+                  ? headerWithCard
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [strip, header],
+                      children: [strip, headerWithCard],
                     );
 
               final ValueChanged<Habit>? swipe = settings.swipeCards

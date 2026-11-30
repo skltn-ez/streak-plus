@@ -38,6 +38,11 @@ import 'package:streak/features/todos/widgets/todo_tile.dart';
 import 'package:streak/features/todos/widgets/todos_page_parts.dart';
 import 'package:streak/features/todos/widgets/todo_trash.dart';
 import 'package:streak/core/extensions/color_extensions.dart';
+// plus: phase-2 nutrition — logged meals section on the Plan timeline.
+import 'package:streak/features/fuel/data/fuel_dates.dart';
+import 'package:streak/features/fuel/data/meal_entry.dart';
+import 'package:streak/features/fuel/pages/fuel_page.dart';
+import 'package:streak/features/fuel/state/nutrition_controller.dart';
 
 const _entrance = Duration(milliseconds: 60);
 
@@ -220,7 +225,13 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
         ],
       );
 
-  List<Widget Function()> _rows(BuildContext context, DayPlan plan) {
+  // plus: [meals] are the viewed day's logged meals (phase-2 nutrition);
+  // they render as a section after the habit rows.
+  List<Widget Function()> _rows(
+    BuildContext context,
+    DayPlan plan,
+    List<MealEntry> meals,
+  ) {
     final rows = <Widget Function()>[];
     var index = 0;
     for (var i = 0; i < plan.slots.length; i++) {
@@ -297,6 +308,30 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
         index++;
       }
     }
+
+    // plus: logged meals for the viewed day — after the scheduled/anytime
+    // habit rows, only when the day actually has meals.
+    if (meals.isNotEmpty) {
+      rows.add(() => const SizedBox(height: 22));
+      rows.add(() => SectionLabel(context.l10n.plus_plan_meals));
+      for (final meal in meals) {
+        final at = index;
+        rows.add(
+          () => Entrance(
+            index: at,
+            delay: _entrance,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _MealRow(
+                meal: meal,
+                onTap: () => AppNavigator.push(const FuelPage()),
+              ),
+            ),
+          ),
+        );
+        index++;
+      }
+    }
     return rows;
   }
 
@@ -325,7 +360,12 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
       _day,
       todos: dueTodos,
     );
-    final rows = _rows(context, plan);
+    // plus: the viewed day's logged meals (stored localDate key, never a
+    // UTC-derived date).
+    final meals = context
+        .watch<NutritionController>()
+        .mealsOn(fuelDayKey(_day));
+    final rows = _rows(context, plan, meals);
     final todos = dueTodos.where((t) => t.minutes == null).toList();
     final locale = Localizations.localeOf(context).toString();
     final first = _day.startOfWeek(weekStart);
@@ -453,7 +493,7 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
                     enabled: express || minimal,
                     child: Stack(
                     children: [
-                plan.isEmpty && todos.isEmpty
+                plan.isEmpty && todos.isEmpty && meals.isEmpty
                     ? AppEmptyState(
                         icon: LucideIcons.calendarClock,
                         title: context.l10n.day_timeline_empty,
@@ -671,6 +711,109 @@ class _EstimateTotal extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// plus: a logged meal row in the Plan timeline (phase-2 nutrition). Mirrors
+// _AnytimeRow's surface; tapping opens the Fuel page.
+class _MealRow extends StatelessWidget {
+  const _MealRow({required this.meal, required this.onTap});
+
+  final MealEntry meal;
+  final VoidCallback onTap;
+
+  static IconData _slotIcon(String slot) => switch (slot) {
+        mealSlotBreakfast => LucideIcons.coffee,
+        mealSlotLunch => LucideIcons.sandwich,
+        mealSlotDinner => LucideIcons.utensilsCrossed,
+        mealSlotSnacks => LucideIcons.cookie,
+        _ => LucideIcons.utensils,
+      };
+
+  String _slotLabel(BuildContext context) => switch (meal.slot) {
+        mealSlotBreakfast => context.l10n.plus_slot_breakfast,
+        mealSlotLunch => context.l10n.plus_slot_lunch,
+        mealSlotDinner => context.l10n.plus_slot_dinner,
+        mealSlotSnacks => context.l10n.plus_slot_snacks,
+        _ => meal.slot,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final muted = context.tokens.muted;
+    final l10n = context.l10n;
+    final qty = meal.quantityServings == meal.quantityServings.roundToDouble()
+        ? meal.quantityServings.toStringAsFixed(0)
+        : meal.quantityServings.toStringAsFixed(1);
+    final detail = meal.servingDesc.isEmpty
+        ? '$qty · ${_slotLabel(context)}'
+        : '$qty × ${meal.servingDesc} · ${_slotLabel(context)}';
+
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  _slotIcon(meal.slot),
+                  size: 18,
+                  color: scheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      meal.foodName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '${meal.caloriesKcal.round()} ${l10n.plus_kcal}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
