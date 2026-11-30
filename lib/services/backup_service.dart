@@ -35,6 +35,7 @@ import 'package:streak/features/wallet/data/wallet_transaction.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
 // plus: phase 4 coach (lane U)
+import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/services/vault_writer.dart';
@@ -78,6 +79,8 @@ class BackupData {
     // plus: phase 4 coach (lane U)
     this.coachMessages = const [],
     this.coachReports = const [],
+    // plus: coach conversations (multi-chat follow-up)
+    this.coachConversations = const [],
   });
 
   final List<Habit> habits;
@@ -113,6 +116,8 @@ class BackupData {
   // plus: phase 4 coach (lane U) — chat history + briefing cache.
   final List<CoachChatMessage> coachMessages;
   final List<CoachReport> coachReports;
+  // plus: coach conversations (multi-chat follow-up).
+  final List<CoachConversation> coachConversations;
 
   bool get isEmpty =>
       habits.isEmpty &&
@@ -136,6 +141,8 @@ class BackupData {
       // plus: phase 4 coach (lane U)
       coachMessages.isEmpty &&
       coachReports.isEmpty &&
+      // plus: coach conversations (multi-chat follow-up)
+      coachConversations.isEmpty &&
       plusProfile == null;
 }
 
@@ -193,6 +200,10 @@ class BackupService {
         'plusCoachReports': LocalStore.readCoachReports()
             .map((r) => r.toMap())
             .toList(),
+        // plus: coach conversations (multi-chat follow-up)
+        'plusCoachConversations': LocalStore.readCoachConversations()
+            .map((c) => c.toMap())
+            .toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -241,6 +252,8 @@ class BackupService {
       // plus: phase 4 coach (lane U)
       LocalStore.readCoachMessages().isNotEmpty ||
       LocalStore.readCoachReports().isNotEmpty ||
+      // plus: coach conversations (multi-chat follow-up)
+      LocalStore.readCoachConversations().isNotEmpty ||
       LocalStore.readPlusProfile() != null;
 
   static Future<void> safetyCopy() async {
@@ -576,6 +589,10 @@ class BackupService {
         collect(root['plusCoachMessages'], CoachChatMessage.fromMap);
     final coachReports =
         collect(root['plusCoachReports'], CoachReport.fromMap);
+    // plus: coach conversations (multi-chat follow-up) — absent keys in
+    // old backups parse as empty.
+    final coachConversations = collect(
+        root['plusCoachConversations'], CoachConversation.fromMap);
     final data = BackupData(
       habits: habits,
       notes: collect(root['notes'], HabitNote.fromMap),
@@ -612,6 +629,8 @@ class BackupService {
       // plus: phase 4 coach (lane U)
       coachMessages: coachMessages,
       coachReports: coachReports,
+      // plus: coach conversations (multi-chat follow-up)
+      coachConversations: coachConversations,
     );
 
     if (data.isEmpty && data.deleted.isEmpty) {

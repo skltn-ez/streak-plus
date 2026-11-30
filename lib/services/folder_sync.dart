@@ -248,6 +248,12 @@ class FolderSync {
         LocalStore.coachMessage, (m) => m.toMap(), LocalStore.writeCoachMessage);
     brought += await _records(data.coachReports, stamps, (r) => r.id,
         LocalStore.coachReport, (r) => r.toMap(), LocalStore.writeCoachReport);
+    // plus: coach conversations (multi-chat follow-up) — merge per-id
+    // like the other coach records, then fold any orphans.
+    brought += await _records(data.coachConversations, stamps, (c) => c.id,
+        LocalStore.coachConversation, (c) => c.toMap(),
+        LocalStore.writeCoachConversation);
+    await LocalStore.migrateCoachConversations();
     final theirProfile = data.plusProfile;
     if (theirProfile != null) {
       final ourProfile = LocalStore.readPlusProfile();
