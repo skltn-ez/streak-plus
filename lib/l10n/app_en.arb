@@ -2278,6 +2278,7 @@
   "plus_calendar_calendars_label": "Show events from",
   "plus_calendar_calendars_sub": "Pick which device calendars appear in Plan and on the Calendar tab.",
   "plus_calendar_no_calendars": "No calendars found. Check that calendar access is allowed.",
+  "plus_calendar_none_selected": "No calendars are selected — pick which ones to show in Settings.",
   "plus_calendar_uni_label": "Timetable calendar",
   "plus_calendar_uni_sub": "The calendar your class timetable reads from. New classes are written here when the calendar allows it.",
   "plus_calendar_uni_empty": "No calendars found on this device.",

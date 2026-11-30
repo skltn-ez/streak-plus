@@ -25,6 +25,7 @@ import 'package:streak/core/shortcuts/app_shortcuts.dart';
 import 'package:streak/core/utils/responsive.dart';
 import 'package:streak/core/widgets/page_motion.dart';
 import 'package:streak/core/widgets/glass.dart';
+import 'package:streak/features/calendar/state/calendar_controller.dart'; // plus: phase-calendar
 import 'package:streak/features/focus/state/focus_actions.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/fuel/pages/fuel_page.dart';
@@ -424,6 +425,9 @@ class _HomeShellState extends State<HomeShell>
         return HealthSteps.sync(habits);
       });
       context.read<TodosController>().refresh();
+      // plus: phase-calendar — re-verify permission + events after the
+      // app was away (covers grants/revokes made in system settings).
+      unawaited(context.read<CalendarController?>()?.refresh());
       drainFocusActions();
       context.read<SettingsController>().runAutoBackup();
       AutoSync.resume();

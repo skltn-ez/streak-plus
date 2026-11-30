@@ -106,6 +106,19 @@ class _EnableCard extends StatefulWidget {
 class _EnableCardState extends State<_EnableCard> {
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // plus: `enabled` persists but the permission tier does not — probe
+    // the OS once per session so this page never shows a stale denial.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final controller = widget.controller;
+      if (controller != null && controller.enabled) {
+        unawaited(controller.ensureProbed());
+      }
+    });
+  }
+
   /// plus: set when the last enable attempt was denied — the controller
   /// keeps enabled=false in that case, so the toggle alone gives no
   /// feedback; the prompt below explains and offers the re-grant path.
@@ -241,13 +254,9 @@ class _PermissionPrompt extends StatelessWidget {
           label: denied ? l10n.shortcuts_settings : l10n.plus_cal_retry,
           icon: denied ? LucideIcons.settings2 : LucideIcons.refreshCw,
           tonal: true,
-          onPressed: () async {
-            if (denied) {
-              await controller.openPermissionSettings();
-            } else {
-              await controller.setEnabled(true);
-            }
-          },
+          // plus: retryAccess re-checks the OS state first — a grant
+          // made in system settings clears the prompt without toggling.
+          onPressed: () => unawaited(controller.retryAccess()),
         ),
       ],
     );

@@ -32,6 +32,13 @@ class CalendarController extends ChangeNotifier {
 
   bool _enabled = false;
   CalendarPermissionStatus _permission = CalendarPermissionStatus.denied;
+
+  /// plus: true once [permission] reflects a real repository read this
+  /// session. `enabled` persists across restarts but the permission
+  /// tier does not — a cold-started controller starts at [denied]
+  /// until [ensureProbed]/[refresh] talks to the provider, which is what
+  /// used to pin the month view on "access needed" forever.
+  bool _permissionVerified = false;
   List<Calendar> _calendars = const [];
   bool _showAllCalendars = true;
   final Set<String> _selectedCalendarIds = {};
@@ -60,6 +67,12 @@ class CalendarController extends ChangeNotifier {
 
   bool get enabled => _enabled;
   CalendarPermissionStatus get permission => _permission;
+  bool get permissionVerified => _permissionVerified;
+
+  /// plus: custom filter with an empty allowlist — the "show none"
+  /// state the UI surfaces instead of an unexplained empty grid.
+  bool get noneSelected =>
+      !_showAllCalendars && _selectedCalendarIds.isEmpty;
   List<Calendar> get calendars => _calendars;
   bool get showAllCalendars => _showAllCalendars;
   Set<String> get selectedCalendarIds => _selectedCalendarIds;
@@ -122,6 +135,7 @@ class CalendarController extends ChangeNotifier {
     } on CalendarException catch (e) {
       _timetableEvents = const [];
       _timetableError = e.kind.name;
+      _notePermissionDenied(e);
     }
     _timetableLoading = false;
     notifyListeners();
@@ -164,12 +178,48 @@ class CalendarController extends ChangeNotifier {
       return;
     }
     _permission = status;
+    _permissionVerified = true;
     _enabled = status == CalendarPermissionStatus.granted;
     await _persistSettings();
     if (_enabled) {
       await refresh();
     } else {
       notifyListeners();
+    }
+  }
+
+  /// plus: re-checks the OS permission once per session when the
+  /// persisted `enabled` flag is on but [permission] was never verified
+  /// — the cold-start case. Surfaces call this before trusting
+  /// [permission]; it is a no-op once verified or while disabled.
+  Future<void> ensureProbed() async {
+    if (!_enabled || _permissionVerified) return;
+    await refresh();
+  }
+
+  /// plus: the permission card's "Try again". Re-reads the real OS
+  /// state first (covers grants made in system settings while the app
+  /// was away), then re-requests the dialog when the status is still
+  /// askable, or opens app settings when the denial is permanent.
+  Future<void> retryAccess() async {
+    if (!_enabled) {
+      await setEnabled(true);
+      return;
+    }
+    await refresh();
+    switch (_permission) {
+      case CalendarPermissionStatus.notDetermined:
+      case CalendarPermissionStatus.writeOnly:
+        await setEnabled(true);
+      case CalendarPermissionStatus.denied:
+      case CalendarPermissionStatus.restricted:
+        try {
+          await openPermissionSettings();
+        } on CalendarException {
+          // The settings intent is best-effort; the card stays.
+        }
+      case CalendarPermissionStatus.granted:
+        break;
     }
   }
 
@@ -185,8 +235,10 @@ class CalendarController extends ChangeNotifier {
     }
     try {
       _permission = await _repository.permissionStatus();
+      _permissionVerified = true;
     } on CalendarException catch (e) {
       _eventsError = e.kind.name;
+      _notePermissionDenied(e);
       notifyListeners();
       return;
     }
@@ -200,6 +252,7 @@ class CalendarController extends ChangeNotifier {
       _calendars = await _repository.listCalendars();
     } on CalendarException catch (e) {
       _eventsError = e.kind.name;
+      _notePermissionDenied(e);
       notifyListeners();
       return;
     }
@@ -264,7 +317,7 @@ class CalendarController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (!_showAllCalendars && _selectedCalendarIds.isEmpty) {
+    if (noneSelected) {
       // Custom filter with nothing checked = show none.
       _events = const [];
       _eventsLoading = false;
@@ -284,9 +337,21 @@ class CalendarController extends ChangeNotifier {
     } on CalendarException catch (e) {
       _events = const [];
       _eventsError = e.kind.name;
+      _notePermissionDenied(e);
     }
     _eventsLoading = false;
     notifyListeners();
+  }
+
+  /// plus: a provider permissionDenied means access is really gone —
+  /// record it on [permission] so every surface shows the access card
+  /// instead of a generic load error, and mark it verified so
+  /// [ensureProbed] does not loop on the same stale read.
+  void _notePermissionDenied(CalendarException e) {
+    if (e.kind == CalendarFailureKind.permissionDenied) {
+      _permission = CalendarPermissionStatus.denied;
+      _permissionVerified = true;
+    }
   }
 
   Future<void> _reloadEvents() async {
@@ -492,6 +557,18 @@ class CalendarController extends ChangeNotifier {
   void _loadPersisted() {
     final settings = LocalStore.readCalendarSettings();
     _enabled = settings?['enabled'] == true;
+    // plus: persisted state says nothing about the OS permission tier —
+    // force a re-probe before any surface trusts [permission] again
+    // (covers restarts and folder-sync/restore changes).
+    _permissionVerified = false;
+    if (!_enabled) {
+      // plus: a reset/disable must not leave the previous session's
+      // calendars, events or permission tier behind.
+      _calendars = const [];
+      _events = const [];
+      _timetableEvents = const [];
+      _permission = CalendarPermissionStatus.denied;
+    }
     _uniCalendarId = settings?['uniCalendarId'] as String?;
     _selectedCalendarIds
       ..clear()

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:device_calendar_plus/device_calendar_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -57,7 +58,12 @@ class _TimetablePageState extends State<TimetablePage> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(controller.loadTimetable(today: AppClock.today()));
+        unawaited(() async {
+          // plus: same cold-start probe as the month view — without it a
+          // persisted `enabled` + stale `denied` shows an empty timetable.
+          await controller.ensureProbed();
+          await controller.loadTimetable(today: AppClock.today());
+        }());
       }
     });
   }
@@ -118,6 +124,12 @@ class _TimetablePageState extends State<TimetablePage> {
           ),
         ),
       ];
+    }
+
+    // plus: permission is verified state, not a persisted flag — show
+    // the access card (with a working retry) instead of an empty list.
+    if (controller.permission != CalendarPermissionStatus.granted) {
+      return [_AccessCard(controller: controller)];
     }
 
     if (controller.uniCalendarId == null) {
@@ -233,6 +245,47 @@ class _TimetablePageState extends State<TimetablePage> {
         AppSnackbar.success(context, context.l10n.save);
       }
     });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Permission-needed card (plus: shared retryAccess path)
+// ---------------------------------------------------------------------------
+
+class _AccessCard extends StatelessWidget {
+  const _AccessCard({required this.controller});
+
+  final CalendarController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FuelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.calendarClock, size: 20, color: context.tokens.muted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.plus_calendar_permission_needed,
+                  style: sheetOptionStyle(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FuelButton(
+            label: l10n.plus_cal_retry,
+            icon: LucideIcons.refreshCw,
+            tonal: true,
+            onPressed: () => unawaited(controller.retryAccess()),
+          ),
+        ],
+      ),
+    );
   }
 }
 

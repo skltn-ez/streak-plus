@@ -77,6 +77,10 @@ class _CalendarMonthPageState extends State<CalendarMonthPage> {
         .addDays(1);
     unawaited(() async {
       try {
+        // plus: cold starts persist `enabled` but not the permission
+        // tier — probe the OS once before trusting it, or the grid
+        // never appears after a restart.
+        await controller.ensureProbed();
         await controller.loadEvents(start, end);
       } catch (_) {
         // eventsError covers UI feedback; never crash the grid.
@@ -116,6 +120,10 @@ class _CalendarMonthPageState extends State<CalendarMonthPage> {
         !cal.enabled ||
         cal.permission != CalendarPermissionStatus.granted) {
       body = _StateCard(controller: cal);
+    } else if (cal.noneSelected) {
+      // plus: an empty allowlist is "show none" — say so instead of an
+      // unexplained empty month.
+      body = const _NoCalendarsCard();
     } else if (cal.eventsError != null) {
       body = _ErrorCard(controller: cal, onRetry: _ensureEvents);
     } else {
@@ -582,15 +590,55 @@ class _StateCard extends StatelessWidget {
               if (controller == null) {
                 await AppNavigator.push(const CalendarSettingsPage());
               } else if (enabled && !granted) {
-                if (controller!.permission == CalendarPermissionStatus.denied) {
-                  await controller!.openPermissionSettings();
-                } else {
-                  await controller!.setEnabled(true);
-                }
+                // plus: re-check the OS state first — a grant made in
+                // system settings must clear this card without a restart.
+                await controller!.retryAccess();
               } else {
                 await AppNavigator.push(const CalendarSettingsPage());
               }
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// plus: the "show events from" allowlist is empty — every calendar is
+/// unticked, so nothing can appear. Points at the settings checklist.
+class _NoCalendarsCard extends StatelessWidget {
+  const _NoCalendarsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FuelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                LucideIcons.calendarDays,
+                size: 20,
+                color: context.tokens.muted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.plus_calendar_none_selected,
+                  style: sheetOptionStyle(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FuelButton(
+            label: l10n.plus_open_settings,
+            icon: LucideIcons.settings2,
+            tonal: true,
+            onPressed: () =>
+                AppNavigator.push(const CalendarSettingsPage()),
           ),
         ],
       ),

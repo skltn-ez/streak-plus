@@ -662,4 +662,180 @@ void main() {
       expect(controller.events, isEmpty);
     });
   });
+
+  group('cold start / stale permission', () {
+    // `enabled` persists in Hive but the OS permission tier does not —
+    // a restarted controller starts at `denied` until it re-probes.
+    // These tests pin the shared ensureProbed/retryAccess path every
+    // calendar surface now goes through.
+
+    test('granted: a restarted controller re-probes and loads', () async {
+      final repo = FakeCalendarRepository(
+        calendars: [_cal('a')],
+        events: [
+          FakeCalendarRepository.event(
+            eventId: 'e-a',
+            calendarId: 'a',
+            title: 'In A',
+            startDate: DateTime(2025, 6, 10, 9),
+            endDate: DateTime(2025, 6, 10, 10),
+          ),
+        ],
+      );
+      final first = CalendarController(repository: repo);
+      await first.setEnabled(true);
+      await _settle();
+
+      // Simulate an app restart: new controller, same store + provider.
+      final second = CalendarController(repository: repo);
+      expect(second.enabled, isTrue);
+      expect(second.permissionVerified, isFalse);
+      expect(second.permission, CalendarPermissionStatus.denied); // stale
+
+      await second.ensureProbed();
+
+      expect(second.permissionVerified, isTrue);
+      expect(second.permission, CalendarPermissionStatus.granted);
+      expect(second.calendars.map((c) => c.id), ['a']);
+      await second.loadEvents(DateTime(2025, 6, 9), DateTime(2025, 6, 12));
+      expect(second.events.map((e) => e.eventId), ['e-a']);
+
+      // Verified once — a second probe does not hit the provider again.
+      final calendarCalls =
+          repo.calls.where((c) => c.method == 'listCalendars').length;
+      await second.ensureProbed();
+      expect(
+        repo.calls.where((c) => c.method == 'listCalendars'),
+        hasLength(calendarCalls),
+      );
+    });
+
+    test('denied: cold start reports the real denial', () async {
+      final repo = FakeCalendarRepository(calendars: [_cal('a')]);
+      final first = CalendarController(repository: repo);
+      await first.setEnabled(true);
+      await _settle();
+
+      // Access revoked in system settings while the app was away.
+      repo.permission = CalendarPermissionStatus.denied;
+      final second = CalendarController(repository: repo);
+      await second.ensureProbed();
+
+      expect(second.permissionVerified, isTrue);
+      expect(second.permission, CalendarPermissionStatus.denied);
+      expect(second.calendars, isEmpty);
+      expect(second.events, isEmpty);
+    });
+
+    test('granted-after-retry: re-checks, then recovers on re-grant',
+        () async {
+      final repo = FakeCalendarRepository(calendars: [_cal('a')]);
+      final first = CalendarController(repository: repo);
+      await first.setEnabled(true);
+      await _settle();
+
+      // Revoked while away; the restarted controller still shows the
+      // stale denial until retryAccess re-reads the OS state.
+      repo.permission = CalendarPermissionStatus.denied;
+      final second = CalendarController(repository: repo);
+      await second.retryAccess();
+
+      // Still denied → the permanent-denial path opens app settings.
+      expect(
+        repo.calls.any((c) => c.method == 'openAppSettings'),
+        isTrue,
+      );
+      expect(second.permission, CalendarPermissionStatus.denied);
+
+      // The user re-grants in system settings; Try again picks it up
+      // without an app restart or enable-toggle.
+      repo.permission = CalendarPermissionStatus.granted;
+      await second.retryAccess();
+
+      expect(second.permission, CalendarPermissionStatus.granted);
+      expect(second.calendars.map((c) => c.id), ['a']);
+    });
+
+    test('retryAccess re-requests the dialog while askable', () async {
+      final repo = FakeCalendarRepository(calendars: [_cal('a')]);
+      final first = CalendarController(repository: repo);
+      await first.setEnabled(true);
+      await _settle();
+
+      repo.permission = CalendarPermissionStatus.notDetermined;
+      final second = CalendarController(repository: repo);
+      await second.ensureProbed();
+      expect(second.permission, CalendarPermissionStatus.notDetermined);
+
+      await second.retryAccess();
+
+      expect(
+        repo.calls.any((c) => c.method == 'requestPermission'),
+        isTrue,
+      );
+    });
+
+    test('granted but no calendars selected is "show none", not an error',
+        () async {
+      final repo = FakeCalendarRepository(
+        calendars: [_cal('a')],
+        events: [
+          FakeCalendarRepository.event(
+            eventId: 'e-a',
+            calendarId: 'a',
+            title: 'In A',
+            startDate: DateTime(2025, 6, 10, 9),
+            endDate: DateTime(2025, 6, 10, 10),
+          ),
+        ],
+      );
+      final controller = CalendarController(repository: repo);
+      await controller.setEnabled(true);
+      final start = DateTime(2025, 6, 9);
+      final end = DateTime(2025, 6, 12);
+      await controller.loadEvents(start, end);
+      expect(controller.events, hasLength(1));
+
+      controller.toggleCalendar('a'); // {a} − a = {} custom → none
+      await _settle();
+
+      expect(controller.noneSelected, isTrue);
+      expect(controller.events, isEmpty);
+      expect(controller.eventsError, isNull);
+
+      // The empty allowlist short-circuits before hitting the provider.
+      final listCalls =
+          repo.calls.where((c) => c.method == 'listEvents').length;
+      await controller.loadEvents(start, end);
+      expect(
+        repo.calls.where((c) => c.method == 'listEvents'),
+        hasLength(listCalls),
+      );
+    });
+
+    test('stale cached state after reset drops permission + calendars',
+        () async {
+      final repo = FakeCalendarRepository(calendars: [_cal('a')]);
+      final controller = CalendarController(repository: repo);
+      await controller.setEnabled(true);
+      await controller.loadEvents(DateTime(2025, 6, 1), DateTime(2025, 7, 1));
+      expect(controller.permissionVerified, isTrue);
+      expect(controller.calendars, isNotEmpty);
+
+      // Simulate a data reset / restore wiping the calendar settings.
+      await LocalStore.removeCalendarSettings();
+      controller.reloadFromStore();
+
+      expect(controller.enabled, isFalse);
+      expect(controller.permissionVerified, isFalse);
+      expect(controller.permission, CalendarPermissionStatus.denied);
+      expect(controller.calendars, isEmpty);
+      expect(controller.events, isEmpty);
+
+      // Re-enabling still goes through the full grant flow.
+      await controller.setEnabled(true);
+      expect(controller.permission, CalendarPermissionStatus.granted);
+      expect(controller.calendars.map((c) => c.id), ['a']);
+    });
+  });
 }

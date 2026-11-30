@@ -127,6 +127,9 @@ class _DayTimelinePageState extends State<DayTimelinePage> {
     }
     unawaited(() async {
       try {
+        // plus: same cold-start permission probe as the Calendar tab —
+        // `enabled` persists but the permission tier does not.
+        await controller.ensureProbed();
         await controller.loadEvents(start, end);
       } catch (_) {}
     }());
