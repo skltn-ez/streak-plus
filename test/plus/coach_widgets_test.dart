@@ -15,6 +15,17 @@ import 'package:streak/features/fuel/data/fuel_dates.dart';
 
 import '../support/app_harness.dart';
 
+/// plus: the briefing card cross-fades via AnimatedCrossFade, which keeps
+/// the hidden child mounted at opacity 0 — finders still see it, so
+/// visibility assertions read the nearest FadeTransition's opacity.
+double _opacityOf(WidgetTester tester, String text) {
+  final ancestor = find.ancestor(
+    of: find.text(text),
+    matching: find.byType(FadeTransition),
+  );
+  return tester.widget<FadeTransition>(ancestor.first).opacity.value;
+}
+
 Future<void> _seedCoachProvider() async {
   await LocalStore.writeCoachProvider(
     CoachProvider.create(
@@ -100,8 +111,8 @@ void main() {
         const Scaffold(body: CoachBriefingCard()),
       );
       expect(find.text('Daily briefing · tap to read'), findsOneWidget);
-      expect(find.text('Brief text here'), findsNothing);
-      expect(find.text('Refresh'), findsNothing);
+      expect(_opacityOf(tester, 'Brief text here'), 0);
+      expect(_opacityOf(tester, 'Refresh'), 0);
 
       await tester.tap(find.text('Daily briefing · tap to read'));
       await tester.pumpAndSettle();
@@ -180,7 +191,7 @@ void main() {
 
       await tester.tap(find.text('chat area'));
       await tester.pumpAndSettle();
-      expect(find.text('Brief text here'), findsNothing);
+      expect(_opacityOf(tester, 'Brief text here'), 0);
       expect(find.text('Daily briefing · tap to read'), findsOneWidget);
     });
 
@@ -199,7 +210,7 @@ void main() {
       CoachChatController.insightsSegment.value = 0;
       await tester.pumpAndSettle();
 
-      expect(find.text('Brief text here'), findsNothing);
+      expect(_opacityOf(tester, 'Brief text here'), 0);
       expect(find.text('Daily briefing · tap to read'), findsOneWidget);
       addTearDown(() => CoachChatController.insightsSegment.value = 0);
     });
@@ -212,7 +223,7 @@ void main() {
       await tester.tap(find.byType(TextField));
       await tester.pumpAndSettle();
 
-      expect(find.text('Brief text here'), findsNothing);
+      expect(_opacityOf(tester, 'Brief text here'), 0);
       expect(find.text('Daily briefing · tap to read'), findsOneWidget);
     });
 
@@ -246,8 +257,108 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, -200));
       await tester.pumpAndSettle();
 
-      expect(find.text('Brief text here'), findsNothing);
+      expect(_opacityOf(tester, 'Brief text here'), 0);
       expect(find.text('Daily briefing · tap to read'), findsOneWidget);
+    });
+
+    // plus: the expand/collapse swap animates (~250 ms, standard ease)
+    // instead of jumping — size, fade and chevron move together.
+    testWidgets('expand and collapse animate instead of jumping',
+        (tester) async {
+      await tester.runAsync(() async {
+        await _seedCoachProvider();
+        await LocalStore.writeCoachReport(CoachReport(
+          id: 'r1',
+          kind: CoachReport.kindDailyBriefing,
+          localDate: fuelDayKey(AppClock.today()),
+          content: 'Brief text here',
+          contextFingerprint: 'stale',
+          generatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          providerName: 'P',
+        ));
+        await LocalStore.writeSetting(
+          'coachBriefingReadDay',
+          fuelDayKey(AppClock.today()),
+        );
+      });
+      await pumpScreen(
+        tester,
+        const Scaffold(body: CoachBriefingCard()),
+      );
+      expect(_opacityOf(tester, 'Brief text here'), 0);
+      final collapsedHeight =
+          tester.getSize(find.byType(AnimatedCrossFade)).height;
+
+      await tester.tap(find.text('Daily briefing · tap to read'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // Mid-flight: fading in, height between the two states.
+      final midOpacity = _opacityOf(tester, 'Brief text here');
+      expect(midOpacity, greaterThan(0));
+      expect(midOpacity, lessThan(1));
+      final midHeight =
+          tester.getSize(find.byType(AnimatedCrossFade)).height;
+      expect(midHeight, greaterThan(collapsedHeight));
+
+      await tester.pumpAndSettle();
+      expect(_opacityOf(tester, 'Brief text here'), 1);
+      final expandedHeight =
+          tester.getSize(find.byType(AnimatedCrossFade)).height;
+      expect(expandedHeight, greaterThan(collapsedHeight));
+
+      await tester.tap(find.byTooltip('Hide briefing'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final closingOpacity = _opacityOf(tester, 'Brief text here');
+      expect(closingOpacity, lessThan(1));
+      expect(closingOpacity, greaterThan(0));
+      final closingHeight =
+          tester.getSize(find.byType(AnimatedCrossFade)).height;
+      expect(closingHeight, lessThan(expandedHeight));
+
+      await tester.pumpAndSettle();
+      expect(_opacityOf(tester, 'Brief text here'), 0);
+      expect(
+        tester.getSize(find.byType(AnimatedCrossFade)).height,
+        collapsedHeight,
+      );
+    });
+
+    testWidgets('reduce-motion swaps instantly', (tester) async {
+      await tester.runAsync(() async {
+        await _seedCoachProvider();
+        await LocalStore.writeCoachReport(CoachReport(
+          id: 'r1',
+          kind: CoachReport.kindDailyBriefing,
+          localDate: fuelDayKey(AppClock.today()),
+          content: 'Brief text here',
+          contextFingerprint: 'stale',
+          generatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          providerName: 'P',
+        ));
+        await LocalStore.writeSetting(
+          'coachBriefingReadDay',
+          fuelDayKey(AppClock.today()),
+        );
+      });
+      await pumpScreen(
+        tester,
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(disableAnimations: true),
+            child: const Scaffold(body: CoachBriefingCard()),
+          ),
+        ),
+      );
+      // Reduce-motion mounts only the visible card — plain finders.
+      expect(find.text('Brief text here'), findsNothing);
+
+      await tester.tap(find.text('Daily briefing · tap to read'));
+      // A single pump — no settle — must already show the expanded card.
+      await tester.pump();
+      expect(find.text('Brief text here'), findsOneWidget);
+      expect(find.text('Daily briefing · tap to read'), findsNothing);
     });
   });
 

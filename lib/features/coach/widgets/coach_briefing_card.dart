@@ -123,106 +123,141 @@ class _CoachBriefingCardState extends State<CoachBriefingCard> {
           if (mounted) unawaited(LocalStore.writeSetting(_readKey, todayKey));
         });
       }
-      if (!expanded) {
-        return FuelCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          onTap: () => setState(() => _expanded = true),
-          child: Row(
-            children: [
-              Icon(
-                LucideIcons.sparkles,
-                size: 17,
-                color: context.colors.primary,
+      // plus: a tap anywhere outside the card folds it back to the
+      // one-line row; taps inside (Refresh, the hide chevron, the
+      // collapsed row itself) don't. The swap animates ~250 ms with a
+      // standard ease — size, fade and chevron together; reduce-motion
+      // jumps instantly.
+      final still = MediaQuery.disableAnimationsOf(context);
+      final collapsedCard = FuelCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onTap: () => setState(() => _expanded = true),
+        child: Row(
+          children: [
+            Icon(
+              LucideIcons.sparkles,
+              size: 17,
+              color: context.colors.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l10n.plus_coach_briefing_collapsed,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sheetBodyStyle(context, size: 14),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.plus_coach_briefing_collapsed,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sheetBodyStyle(context, size: 14),
-                ),
-              ),
-              Icon(
+            ),
+            AnimatedRotation(
+              turns: expanded ? 0.5 : 0,
+              duration: still
+                  ? Duration.zero
+                  : const Duration(milliseconds: 250),
+              curve: Curves.easeInOutCubic,
+              child: Icon(
                 LucideIcons.chevronDown,
                 size: 16,
                 color: context.tokens.muted,
               ),
-            ],
-          ),
-        );
-      }
-      // plus: a tap anywhere outside the expanded card folds it back to
-      // the one-line row; taps inside (Refresh, the hide chevron) don't.
-      return TapRegion(
-        onTapOutside: (_) => _requestCollapse(),
-        child: FuelCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    LucideIcons.sparkles,
-                    size: 17,
-                    color: context.colors.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      l10n.plus_coach_briefing,
-                      style: sheetHeadingStyle(context, size: 15),
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      _generatedLabel(l10n, report, locale, stale: stale),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sheetBodyStyle(context, size: 11.5),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.plus_coach_briefing_hide,
-                    icon: const Icon(LucideIcons.chevronUp, size: 16),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => _expanded = false),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                report.content,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.45,
-                  color: context.colors.onSurface,
+            ),
+          ],
+        ),
+      );
+      final expandedCard = FuelCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  LucideIcons.sparkles,
+                  size: 17,
+                  color: context.colors.primary,
                 ),
-              ),
-              const SizedBox(height: 10),
-              if (stale)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FuelButton(
-                    label: l10n.plus_coach_refresh_briefing,
-                    icon: LucideIcons.refreshCw,
-                    expand: false,
-                    tonal: true,
-                    onPressed: generating
-                        ? null
-                        : () => generateCoachBriefing(context, controller),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.plus_coach_briefing,
+                    style: sheetHeadingStyle(context, size: 15),
                   ),
                 ),
-              if (controller.briefingError != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  l10n.plus_coach_briefing_error,
-                  style: sheetBodyStyle(context, size: 12),
+                Flexible(
+                  child: Text(
+                    _generatedLabel(l10n, report, locale, stale: stale),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sheetBodyStyle(context, size: 11.5),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.plus_coach_briefing_hide,
+                  icon: AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: still
+                        ? Duration.zero
+                        : const Duration(milliseconds: 250),
+                    curve: Curves.easeInOutCubic,
+                    child: const Icon(LucideIcons.chevronDown, size: 16),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _expanded = false),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              report.content,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.45,
+                color: context.colors.onSurface,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (stale)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FuelButton(
+                  label: l10n.plus_coach_refresh_briefing,
+                  icon: LucideIcons.refreshCw,
+                  expand: false,
+                  tonal: true,
+                  onPressed: generating
+                      ? null
+                      : () => generateCoachBriefing(context, controller),
+                ),
+              ),
+            if (controller.briefingError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.plus_coach_briefing_error,
+                style: sheetBodyStyle(context, size: 12),
+              ),
             ],
-          ),
+          ],
+        ),
+      );
+      // plus: reduce-motion swaps the card instantly — AnimatedCrossFade
+      // with a zero duration trips a RenderAnimatedSize layout bug.
+      if (still) {
+        return TapRegion(
+          onTapOutside: (_) => _requestCollapse(),
+          child: expanded ? expandedCard : collapsedCard,
+        );
+      }
+      return TapRegion(
+        onTapOutside: (_) => _requestCollapse(),
+        child: AnimatedCrossFade(
+          duration: const Duration(milliseconds: 250),
+          sizeCurve: Curves.easeInOutCubic,
+          firstCurve: Curves.easeOut,
+          secondCurve: Curves.easeOut,
+          crossFadeState: expanded
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
+          firstChild: collapsedCard,
+          secondChild: expandedCard,
         ),
       );
     }
