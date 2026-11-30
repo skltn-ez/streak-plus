@@ -4,12 +4,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/extensions/date_extensions.dart';
-import 'package:streak/core/express/express_button.dart';
 import 'package:streak/core/i18n/l10n.dart';
-import 'package:streak/core/minimal/minimal_kit.dart';
+import 'package:streak/core/widgets/add_fab.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
-import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/wallet/data/wallet_category.dart';
 import 'package:streak/features/wallet/data/wallet_transaction.dart';
 import 'package:streak/features/wallet/state/wallet_controller.dart';
@@ -452,8 +450,8 @@ class WalletTxnTile extends StatelessWidget {
 // Style-matched "+" button for the Wallet tab (mirrors HomePage's FAB trio)
 // ---------------------------------------------------------------------------
 
-/// Bottom-right add button matching the active style: ExpressFab for
-/// express, extended FAB for classic, a raised circle for minimal.
+/// Bottom-right add button matching the active style — delegates to the
+/// shared [AddFab] (same component Today and Fuel use).
 class WalletAddFab extends StatelessWidget {
   const WalletAddFab({super.key, required this.onPressed});
 
@@ -461,55 +459,10 @@ class WalletAddFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<SettingsController>();
-    final label = context.l10n.plus_wallet_add_title;
-    final wide = MediaQuery.sizeOf(context).width >= 840;
-    if (settings.isExpressStyle) {
-      return Padding(
-        padding: EdgeInsets.only(bottom: wide ? 0 : 74),
-        child: ExpressFab(icon: LucideIcons.plus, label: label, onPressed: onPressed),
-      );
-    }
-    if (settings.isMinimalStyle) {
-      return Padding(
-        padding: EdgeInsets.only(bottom: wide ? 0 : 20),
-        child: Semantics(
-          button: true,
-          label: label,
-          child: MinimalPress(
-            onTap: onPressed,
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: minimalRaised(context),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Icon(
-                LucideIcons.plus,
-                size: 24,
-                color: context.colors.onSurface,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    return Padding(
-      // plus: lifts the FAB clear of the floating ClassicNavBar.
-      padding: EdgeInsets.only(bottom: wide ? 0 : 72),
-      child: FloatingActionButton.extended(
-        onPressed: onPressed,
-        icon: const Icon(LucideIcons.plus, size: 20),
-        label: Text(context.l10n.new_label),
-      ),
+    return AddFab(
+      icon: LucideIcons.plus,
+      label: context.l10n.plus_wallet_add_title,
+      onPressed: onPressed,
     );
   }
 }

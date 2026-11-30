@@ -12,6 +12,7 @@ import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_empty_state.dart';
 import 'package:streak/core/widgets/app_text_field.dart';
 import 'package:streak/core/widgets/section_label.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/core/widgets/top_fade.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
@@ -55,7 +56,8 @@ class WeightPage extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 8),
                   child: Tooltip(
                     message: l10n.plus_weight_unit,
-                    child: FuelSegmentBar(
+                    // plus: shared segmented control (compact inline variant)
+                    child: SegmentedSelector(
                       labels: [l10n.plus_weight_kg, l10n.plus_weight_lb],
                       index: unit == PlusProfile.weightUnitLb ? 1 : 0,
                       onChanged: (i) => fuel.setWeightUnit(
@@ -63,6 +65,7 @@ class WeightPage extends StatelessWidget {
                             ? PlusProfile.weightUnitLb
                             : PlusProfile.weightUnitKg,
                       ),
+                      expand: false,
                     ),
                   ),
                 ),
@@ -625,7 +628,7 @@ class _WeightSheetState extends State<_WeightSheet> {
         FuelFieldLabel(
           l10n.plus_weight_value,
           trailing: fuel.hasProfile
-              ? FuelSegmentBar(
+              ? SegmentedSelector(
                   labels: [l10n.plus_weight_kg, l10n.plus_weight_lb],
                   index: unit == PlusProfile.weightUnitLb ? 1 : 0,
                   onChanged: (i) => fuel.setWeightUnit(
@@ -633,6 +636,7 @@ class _WeightSheetState extends State<_WeightSheet> {
                         ? PlusProfile.weightUnitLb
                         : PlusProfile.weightUnitKg,
                   ),
+                  expand: false,
                 )
               : null,
         ),

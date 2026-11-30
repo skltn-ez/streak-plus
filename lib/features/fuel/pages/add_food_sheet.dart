@@ -5,6 +5,7 @@ import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/widgets/app_text_field.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/fuel/data/food_item.dart';
 import 'package:streak/features/fuel/data/meal_entry.dart';
@@ -126,14 +127,14 @@ class _AddFoodSheetState extends State<_AddFoodSheet> {
                       style: sheetTitleStyle(context, size: 18),
                     ),
                     const SizedBox(height: 10),
-                    FuelSegmentBar(
+                    // plus: shared segmented control (full-width variant)
+                    SegmentedSelector(
                       labels: [
                         for (final slot in mealSlots)
                           nutritionSlotLabel(context, slot),
                       ],
                       index: mealSlots.indexOf(_slot),
                       onChanged: (i) => setState(() => _slot = mealSlots[i]),
-                      expand: true,
                     ),
                     const SizedBox(height: 10),
                     AppTextField(

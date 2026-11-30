@@ -8,11 +8,11 @@ import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/minimal/minimal_kit.dart';
 import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/features/fuel/pages/goals_page.dart';
 // plus: phase 2 nutrition segment
 import 'package:streak/features/fuel/pages/nutrition_page.dart';
 import 'package:streak/features/fuel/pages/weight_page.dart';
-import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 
 /// Fuel tab shell (Streak+ phase 1+2): a slim segment bar switching between
@@ -67,12 +67,13 @@ class FuelPage extends StatelessWidget {
               20 + safe.right,
               12,
             ),
-            child: FuelSegmentBar(
+            // plus: same shared selector as PlanPage — Fuel and Plan look
+            // and animate identically inside the SegmentPager.
+            child: SegmentedSelector(
               labels: segments,
               index: index,
               fraction: fraction,
               onChanged: onSelect,
-              expand: true,
             ),
           ),
         ],

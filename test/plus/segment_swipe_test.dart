@@ -4,7 +4,6 @@ import 'package:streak/app/plan_page.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/core/widgets/view_selector.dart';
 import 'package:streak/features/fuel/pages/fuel_page.dart';
-import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 
 import '../support/app_harness.dart';
 
@@ -59,9 +58,12 @@ void main() {
       (tester) async {
     await pumpScreen(tester, const FuelPage());
     expect(pageOf(tester), 0);
+    // plus: Fuel now uses the same shared selector as Plan (ViewSelector
+    // in the default classic style).
+    expect(find.byType(ViewSelector), findsOneWidget);
 
     Finder segment(String label) => find.descendant(
-          of: find.byType(FuelSegmentBar),
+          of: find.byType(ViewSelector),
           matching: find.text(label),
         );
 

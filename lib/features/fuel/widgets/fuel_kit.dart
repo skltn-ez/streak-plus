@@ -6,7 +6,6 @@ import 'package:streak/app/theme/app_theme.dart';
 import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/express/express_button.dart';
 import 'package:streak/core/express/express_surface.dart';
-import 'package:streak/core/express/express_tabs.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/minimal/minimal_kit.dart';
@@ -26,123 +25,9 @@ import 'package:streak/features/settings/state/settings_controller.dart';
 // Style-aware primitives
 // ---------------------------------------------------------------------------
 
-/// Slim segmented control. [labels] are shown as-is; [index] is the selected
-/// segment; [onChanged] receives the tapped index. Later phases append more
-/// segments to the Fuel shell by extending the label list.
-class FuelSegmentBar extends StatelessWidget {
-  const FuelSegmentBar({
-    super.key,
-    required this.labels,
-    required this.index,
-    required this.onChanged,
-    this.expand = false,
-    // plus: live page position from a SegmentPager (minimal track only —
-    // the classic cells and express chips highlight per index).
-    this.fraction,
-  });
-
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onChanged;
-  final double? fraction;
-
-  /// Stretch cells to fill the available width (page-level segments).
-  /// When false the bar sizes to its content (inline toggles like kg/lb).
-  final bool expand;
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = context.watch<SettingsController>();
-    if (settings.isExpressStyle) {
-      return ExpressChipBar(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            ExpressChip(
-              label: labels[i],
-              active: i == index,
-              onTap: () => onChanged(i),
-            ),
-        ],
-      );
-    }
-    if (settings.isMinimalStyle) {
-      return MinimalSegmented(
-        options: labels,
-        index: index,
-        onChanged: onChanged,
-        expand: expand,
-        fraction: fraction,
-      );
-    }
-    return _ClassicSegmentBar(
-      labels: labels,
-      index: index,
-      onChanged: onChanged,
-      expand: expand,
-    );
-  }
-}
-
-class _ClassicSegmentBar extends StatelessWidget {
-  const _ClassicSegmentBar({
-    required this.labels,
-    required this.index,
-    required this.onChanged,
-    required this.expand,
-  });
-
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onChanged;
-  final bool expand;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colors;
-    final cells = [
-      for (var i = 0; i < labels.length; i++) _cell(context, scheme, i),
-    ];
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: expand
-          ? Row(children: [for (final c in cells) Expanded(child: c)])
-          : Row(mainAxisSize: MainAxisSize.min, children: cells),
-    );
-  }
-
-  Widget _cell(BuildContext context, ColorScheme scheme, int i) {
-    final selected = i == index;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onChanged(i),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: selected ? scheme.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Text(
-          labels[i],
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-            color: selected ? scheme.onPrimary : context.tokens.muted,
-          ),
-        ),
-      ),
-    );
-  }
-}
+// plus: FuelSegmentBar removed — all segmented controls now go through the
+// shared SegmentedSelector (lib/core/widgets/segmented_selector.dart), which
+// dispatches to ViewSelector / MinimalSegmented / ExpressTabs per style.
 
 /// Card surface that matches the active style: ExpressCard, MinimalCard or a
 /// classic themed card.

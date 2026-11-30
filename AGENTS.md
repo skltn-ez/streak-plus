@@ -36,6 +36,8 @@ does and adds fitness, nutrition, a wallet and an AI coach.
 - If the phone is unreachable or the install fails, log the exact error in the phase report
   and continue; do not retry in a loop.
 - Mention the install result (success / error) in every phase report.
+- Every finished task/phase ends with: analyze + test green → release APK → device install
+  attempt → push to `origin`.
 
 ## Fork discipline (keeps upstream merges painless)
 - New features live in their own folders: `lib/features/<feature>/{data,state,pages,widgets}`,
@@ -60,6 +62,10 @@ does and adds fitness, nutrition, a wallet and an AI coach.
   pages in `SegmentPager` (`lib/core/widgets/segment_pager.dart`) so a horizontal swipe
   switches segments, the control tracks the finger, taps still work, inner horizontal
   scrollers keep their own gestures, and reduce-motion jumps instantly. Mark edits `// plus:`.
+- Reuse the shared segmented control (`SegmentedSelector` /
+  `lib/core/widgets/view_selector.dart` / `MinimalSegmented` / `ExpressTabs`) and the
+  shared floating action button (`AddFab` / `lib/core/widgets/add_fab.dart`); never create
+  new variants.
 - Upstream's known traps (CONTRIBUTING.md "Good to know") apply to new code too: bounded
   date walks, no disposing controllers after `await showDialog`, keep `com.dexterous.**` in
   proguard, schedule reminders before syncing widgets, Glance renders max 10 children per Row/Column.

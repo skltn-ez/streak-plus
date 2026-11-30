@@ -6,6 +6,7 @@ import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/core/extensions/inset_extensions.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/widgets/app_text_field.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
 import 'package:streak/features/fuel/widgets/fuel_kit.dart';
@@ -222,14 +223,13 @@ class _WalletTransactionSheetState extends State<_WalletTransactionSheet> {
                 ),
               ),
 
-              // ---- Kind toggle ------------------------------------------
-              FuelSegmentBar(
+              // ---- Kind toggle (shared segmented control) ---------------
+              SegmentedSelector(
                 labels: [l10n.plus_wallet_expense, l10n.plus_wallet_income],
                 index: _kind == WalletKind.income ? 1 : 0,
                 onChanged: (i) => _setKind(
                   i == 1 ? WalletKind.income : WalletKind.expense,
                 ),
-                expand: true,
               ),
               const SizedBox(height: 14),
 

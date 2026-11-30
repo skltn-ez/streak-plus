@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:streak/core/express/express_tabs.dart';
 import 'package:streak/core/i18n/l10n.dart';
-import 'package:streak/core/minimal/minimal_kit.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
-import 'package:streak/core/widgets/view_selector.dart';
+import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
@@ -30,27 +28,13 @@ class PlanPage extends StatelessWidget {
         children: const [DayTimelinePage(), TodosPage()],
         headerBuilder: (context, index, fraction, onSelect) {
           final labels = [l10n.plus_plan_timeline, l10n.todos];
-          final selector = settings.isExpressStyle
-              ? ExpressTabs(
-                  labels: labels,
-                  index: index,
-                  fraction: fraction,
-                  onChanged: onSelect,
-                )
-              : settings.isMinimalStyle
-              ? MinimalSegmented(
-                  options: labels,
-                  index: index,
-                  fraction: fraction,
-                  onChanged: onSelect,
-                  expand: true,
-                )
-              : ViewSelector(
-                  labels: labels,
-                  index: index,
-                  fraction: fraction,
-                  onChanged: onSelect,
-                );
+          // plus: same shared selector as Fuel — one component everywhere.
+          final selector = SegmentedSelector(
+            labels: labels,
+            index: index,
+            fraction: fraction,
+            onChanged: onSelect,
+          );
           return Container(
             color: Theme.of(context).scaffoldBackgroundColor,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
