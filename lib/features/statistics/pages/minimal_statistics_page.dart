@@ -138,7 +138,6 @@ class _MinimalStatisticsPageState extends State<MinimalStatisticsPage> {
               child: ListView(
                 padding: context.pagePadding(20, 0, 20, 40),
                 children: spanned(context, [
-                  MinimalTitle(title: context.l10n.statistics),
                   const IslandEntry(),
                   if (all.length > 1) ...[
                     MinimalChips(
@@ -301,23 +300,42 @@ class _MinimalStatisticsPageState extends State<MinimalStatisticsPage> {
           // plus: phase 4 coach — the Coach segment (chat + suggestions).
           const CoachChatPage(),
         ],
-        headerBuilder: (context, index, fraction, onSelect) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20 + MediaQuery.paddingOf(context).left,
-            8,
-            20 + MediaQuery.paddingOf(context).right,
-            8,
-          ),
-          child: SegmentedSelector(
-            labels: [
-              context.l10n.plus_coach_stats_segment,
-              context.l10n.plus_coach,
+        // plus: title row above the selector, same as FuelPage.
+        headerBuilder: (context, index, fraction, onSelect) {
+          final safe = context.safeInsets;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20 + safe.left,
+                  14,
+                  20 + safe.right,
+                  0,
+                ),
+                // plus: the tab is "Insights" in every style.
+                child: MinimalTitle(title: context.l10n.plus_insights),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20 + safe.left,
+                  2,
+                  20 + safe.right,
+                  12,
+                ),
+                child: SegmentedSelector(
+                  labels: [
+                    context.l10n.plus_coach_stats_segment,
+                    context.l10n.plus_coach,
+                  ],
+                  index: index,
+                  fraction: fraction,
+                  onChanged: onSelect,
+                ),
+              ),
             ],
-            index: index,
-            fraction: fraction,
-            onChanged: onSelect,
-          ),
-        ),
+          );
+        },
       ),
     );
   }

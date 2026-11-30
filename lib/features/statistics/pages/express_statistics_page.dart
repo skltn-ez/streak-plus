@@ -80,17 +80,9 @@ class _ExpressStatisticsPageState extends State<ExpressStatisticsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        title: Text(
-          context.l10n.statistics,
-          style: ExpressType.display.at(
-            24,
-            spacing: -0.2,
-            color: context.colors.onSurface,
-          ),
-        ),
-      ),
+      // plus: same shell as FuelPage — bare bar, the "Insights" headline
+      // and the Stats|Coach selector live in the SegmentPager header.
+      appBar: expressBar(),
       // plus: phase 4 coach — Stats | Coach segments, swipeable. The
       // existing ExpressTabs overview/activity structure stays inside
       // the Stats segment unchanged.
@@ -219,23 +211,41 @@ class _ExpressStatisticsPageState extends State<ExpressStatisticsPage> {
           // plus: phase 4 coach — the Coach segment (chat + suggestions).
           const CoachChatPage(),
         ],
-        headerBuilder: (context, index, fraction, onSelect) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20 + MediaQuery.paddingOf(context).left,
-            8,
-            20 + MediaQuery.paddingOf(context).right,
-            8,
-          ),
-          child: SegmentedSelector(
-            labels: [
-              context.l10n.plus_coach_stats_segment,
-              context.l10n.plus_coach,
+        // plus: title row above the selector, same as FuelPage.
+        headerBuilder: (context, index, fraction, onSelect) {
+          final safe = context.safeInsets;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20 + safe.left,
+                  4,
+                  20 + safe.right,
+                  0,
+                ),
+                child: ExpressHeadline(title: context.l10n.plus_insights),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20 + safe.left,
+                  2,
+                  20 + safe.right,
+                  12,
+                ),
+                child: SegmentedSelector(
+                  labels: [
+                    context.l10n.plus_coach_stats_segment,
+                    context.l10n.plus_coach,
+                  ],
+                  index: index,
+                  fraction: fraction,
+                  onChanged: onSelect,
+                ),
+              ),
             ],
-            index: index,
-            fraction: fraction,
-            onChanged: onSelect,
-          ),
-        ),
+          );
+        },
       ),
     );
   }

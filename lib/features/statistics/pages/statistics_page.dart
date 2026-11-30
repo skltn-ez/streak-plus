@@ -86,9 +86,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
     if (settings.isMinimalStyle) return const MinimalStatisticsPage();
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      // plus: no extendBodyBehindAppBar — the Stats|Coach selector in the
+      // SegmentPager header must sit below the app bar, not under it.
       appBar: AppBar(
-        title: Text(context.l10n.statistics),
+        // plus: the tab is "Insights" in every style, not "Statistics".
+        title: Text(context.l10n.plus_insights),
       ),
       // plus: phase 4 coach — Stats | Coach segments, swipeable like
       // FuelPage/PlanPage; pageRequest lets the settings Chat history
