@@ -1957,6 +1957,7 @@
   "plus_nutrition_empty_title": "No meals logged",
   "plus_nutrition_empty_sub": "Add your first meal to start tracking.",
   "plus_nutrition_mark_complete": "Mark day complete",
+  "plus_nutrition_complete_empty_message": "Nothing logged for this day. Mark it complete as 0 kcal?",
   "plus_nutrition_marked_complete": "Day complete",
   "plus_nutrition_not_complete": "Not marked complete",
   "plus_nutrition_unmark": "Unmark day",

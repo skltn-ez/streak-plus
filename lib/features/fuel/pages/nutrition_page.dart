@@ -11,6 +11,7 @@ import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/minimal/minimal_kit.dart';
 import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
+import 'package:streak/core/widgets/add_fab.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
 import 'package:streak/core/widgets/app_empty_state.dart';
 import 'package:streak/core/widgets/app_text_field.dart';
@@ -66,6 +67,29 @@ class _NutritionPageState extends State<NutritionPage> {
 
   void _goToday() => setState(() => _dayKey = _todayKey);
 
+  // plus: marking a day with nothing logged asks first — a silent 0 kcal
+  // day would still count toward the complete-day averages.
+  Future<void> _toggleComplete({
+    required bool complete,
+    required bool empty,
+  }) async {
+    if (!complete && empty) {
+      final l10n = context.l10n;
+      final confirmed = await showAppConfirmDialog(
+        context,
+        title: l10n.plus_nutrition_mark_complete,
+        message: l10n.plus_nutrition_complete_empty_message,
+        confirmLabel: l10n.plus_nutrition_mark_complete,
+        icon: LucideIcons.check,
+        danger: false,
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    await context
+        .read<NutritionController>()
+        .setDayComplete(_dayKey, !complete);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -85,9 +109,22 @@ class _NutritionPageState extends State<NutritionPage> {
     // offer logging actions on a future day even if state drifted.
     final isFuture = _dayKey.compareTo(_todayKey) > 0;
 
-    return ScrollTopFade(
+    // plus: the add-food action is the shared bottom-right AddFab (same
+    // component as Today/Wallet) instead of an inline button that could
+    // slide under the nav bar. Hidden on future days like the old button.
+    return Scaffold(
+      floatingActionButton: isFuture
+          ? null
+          : AddFab(
+              icon: LucideIcons.plus,
+              label: l10n.plus_add_food_title,
+              onPressed: () =>
+                  openAddFoodSheet(context, localDate: _dayKey),
+            ),
+      body: ScrollTopFade(
       child: ListView(
-        padding: context.pagePadding(20, 10, 20, 40),
+        // plus: bottom clearance keeps the last row above the FAB + nav.
+        padding: context.pagePadding(20, 10, 20, 120),
         children: [
           // ---- Date header -------------------------------------------
           Row(
@@ -143,9 +180,7 @@ class _NutritionPageState extends State<NutritionPage> {
           _CompleteCard(
             complete: complete,
             canEdit: !isFuture,
-            onToggle: () => context
-                .read<NutritionController>()
-                .setDayComplete(_dayKey, !complete),
+            onToggle: () => _toggleComplete(complete: complete, empty: empty),
           ),
           const SizedBox(height: 14),
 
@@ -230,17 +265,9 @@ class _NutritionPageState extends State<NutritionPage> {
               canEdit: !isFuture,
             ),
             const SizedBox(height: 14),
-
-            // ---- Add -------------------------------------------------
-            FuelButton(
-              label: l10n.plus_add_food_title,
-              icon: LucideIcons.plus,
-              onPressed: isFuture
-                  ? null
-                  : () => openAddFoodSheet(context, localDate: _dayKey),
-            ),
           ],
         ],
+      ),
       ),
     );
   }

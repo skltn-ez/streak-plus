@@ -99,20 +99,82 @@ void main() {
     await tester.tap(find.text('Mark day complete'));
     await tester.pumpAndSettle();
 
+    // plus: an empty day asks for confirmation before completing as 0 kcal.
+    expect(
+      find.text('Nothing logged for this day. Mark it complete as 0 kcal?'),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('Day complete'), findsOneWidget);
     expect(find.text('Unmark day'), findsOneWidget);
 
+    // Unmarking never asks — the day already counted or not is explicit.
     await tester.tap(find.text('Unmark day'));
     await tester.pumpAndSettle();
 
     expect(find.text('Not marked complete'), findsOneWidget);
   });
 
+  testWidgets('empty day mark-complete cancel keeps the day open',
+      (tester) async {
+    await _seedFoods(tester);
+    await pumpScreen(tester, const Scaffold(body: NutritionPage()));
+
+    await tester.tap(find.text('Mark day complete'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Nothing logged for this day. Mark it complete as 0 kcal?'),
+      findsOneWidget,
+    );
+
+    // Cancel path: nothing is written, the card stays "not complete".
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not marked complete'), findsOneWidget);
+    expect(find.text('Day complete'), findsNothing);
+
+    // Confirm path on the same empty day completes it.
+    await tester.tap(find.text('Mark day complete'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Day complete'), findsOneWidget);
+  });
+
+  testWidgets('a day with meals marks complete without asking',
+      (tester) async {
+    await _seedFoods(tester);
+    await _seedMeal(tester, _meal(id: 'm1', localDate: _today()));
+    await pumpScreen(tester, const Scaffold(body: NutritionPage()));
+
+    await tester.tap(find.text('Mark day complete'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Nothing logged for this day. Mark it complete as 0 kcal?'),
+      findsNothing,
+    );
+    expect(find.text('Day complete'), findsOneWidget);
+  });
+
   testWidgets('add-food sheet quick add logs a meal', (tester) async {
     await _seedFoods(tester);
     await pumpScreen(tester, const Scaffold(body: NutritionPage()));
 
-    await tester.tap(find.text('Add food'));
+    // plus: add-food moved to the shared bottom-right AddFab.
+    await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
     expect(find.text('All foods'), findsWidgets);
     expect(find.byType(TextField), findsWidgets);
@@ -164,7 +226,8 @@ void main() {
     );
     await pumpScreen(tester, const Scaffold(body: NutritionPage()));
 
-    await tester.tap(find.text('Add food'));
+    // plus: add-food moved to the shared bottom-right AddFab.
+    await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Copy meals from another day'));
     await tester.pumpAndSettle();
