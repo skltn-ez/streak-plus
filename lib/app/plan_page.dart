@@ -3,8 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/core/widgets/segmented_selector.dart';
-// plus: phase 4 coach — ✨ sheet button next to the segment selector.
-import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
@@ -30,22 +28,12 @@ class PlanPage extends StatelessWidget {
         children: const [DayTimelinePage(), TodosPage()],
         headerBuilder: (context, index, fraction, onSelect) {
           final labels = [l10n.plus_plan_timeline, l10n.todos];
-          // plus: phase 4 coach — sheet origin keys mirror the segments.
-          const screens = ['plan_timeline', 'plan_todos'];
           // plus: same shared selector as Fuel — one component everywhere.
-          final selector = Row(
-            children: [
-              Expanded(
-                child: SegmentedSelector(
-                  labels: labels,
-                  index: index,
-                  fraction: fraction,
-                  onChanged: onSelect,
-                ),
-              ),
-              const SizedBox(width: 8),
-              CoachSheetButton(screen: screens[index]),
-            ],
+          final selector = SegmentedSelector(
+            labels: labels,
+            index: index,
+            fraction: fraction,
+            onChanged: onSelect,
           );
           return Container(
             color: Theme.of(context).scaffoldBackgroundColor,

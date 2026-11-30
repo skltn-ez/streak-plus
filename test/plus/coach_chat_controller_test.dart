@@ -181,16 +181,16 @@ void main() {
       );
     });
 
-    test('sheet screen key lands in the context JSON', () async {
+    test('context JSON carries no screen/origin fields', () async {
       final providers = await _seedProviders();
       final fake = _FakeCoachClient()..queue.add('ok');
       final controller = _controller(providers, fake);
 
-      await controller.send('from the wallet tab', screen: 'wallet');
+      await controller.send('hello');
       final system = fake.requests.single.first;
       expect(system.role, 'system');
-      expect(system.content, contains('"current_screen":"wallet"'));
-      expect(system.content, contains('Wallet'));
+      expect(system.content, isNot(contains('current_screen')));
+      expect(system.content, isNot(contains('screen_note')));
     });
 
     test('provider error stores an error turn; retry replaces it',

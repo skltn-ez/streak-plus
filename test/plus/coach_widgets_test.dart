@@ -9,7 +9,6 @@ import 'package:streak/features/coach/data/coach_report.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/features/coach/pages/coach_chat_page.dart';
 import 'package:streak/features/coach/widgets/coach_briefing_card.dart';
-import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
 
 import '../support/app_harness.dart';
@@ -120,26 +119,6 @@ void main() {
     });
   });
 
-  group('coach sheet', () {
-    testWidgets('✨ button opens the stateless sheet with origin copy',
-        (tester) async {
-      await tester.runAsync(_seedCoachProvider);
-      await pumpScreen(
-        tester,
-        Scaffold(
-          body: Center(child: CoachSheetButton(screen: 'wallet')),
-        ),
-      );
-      await tester.tap(find.byIcon(LucideIcons.sparkles));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Ask Sage about this screen'), findsOneWidget);
-      expect(
-        find.textContaining("It knows which screen you're on"),
-        findsOneWidget,
-      );
-      // The sheet is ephemeral — nothing lands in the messages box.
-      expect(LocalStore.readCoachMessages(), isEmpty);
-    });
-  });
+  // plus: phase 4 follow-up — the coach lives only in Insights → Coach;
+  // there are no ✨ sheet entry points on other screens anymore.
 }

@@ -20,11 +20,8 @@ import 'package:streak/features/fuel/data/fuel_dates.dart';
 
 /// The Coach segment of Insights (phase-coach §5): the persisted chat
 /// thread from `plus_coach_messages`, the composer, streaming deltas,
-/// retry/stop, suggestion confirm cards and "Clear history".
-///
-/// The same [CoachChatView] renders inside the ✨ sheet with an
-/// ephemeral controller — [screen] then carries the origin key into the
-/// request context.
+/// retry/stop, suggestion confirm cards and "Clear history". This is the
+/// ONLY coach surface — no entry points exist on other screens.
 class CoachChatPage extends StatelessWidget {
   const CoachChatPage({super.key});
 
@@ -36,21 +33,9 @@ class CoachChatPage extends StatelessWidget {
 }
 
 class CoachChatView extends StatefulWidget {
-  const CoachChatView({
-    super.key,
-    required this.controller,
-    this.screen,
-    this.showHeader = true,
-  });
+  const CoachChatView({super.key, required this.controller});
 
   final CoachChatController controller;
-
-  /// Sheet-origin key forwarded to [CoachChatController.send].
-  final String? screen;
-
-  /// The Insights segment shows a slim header (coach name + clear
-  /// history); the ✨ sheet supplies its own title instead.
-  final bool showHeader;
 
   @override
   State<CoachChatView> createState() => _CoachChatViewState();
@@ -78,12 +63,7 @@ class _CoachChatViewState extends State<CoachChatView> {
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
-    await sendCoachMessage(
-      context,
-      widget.controller,
-      text,
-      screen: widget.screen,
-    );
+    await sendCoachMessage(context, widget.controller, text);
     _jumpToEnd();
   }
 
@@ -122,41 +102,40 @@ class _CoachChatViewState extends State<CoachChatView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.showHeader)
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20 + MediaQuery.paddingOf(context).left,
-                  10,
-                  20 + MediaQuery.paddingOf(context).right,
-                  4,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      LucideIcons.sparkles,
-                      size: 16,
-                      color: context.colors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sheetHeadingStyle(context, size: 15),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.plus_coach_clear_history,
-                      icon: const Icon(LucideIcons.trash2, size: 18),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: controller.messages.isEmpty
-                          ? null
-                          : _clearHistory,
-                    ),
-                  ],
-                ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                20 + MediaQuery.paddingOf(context).left,
+                10,
+                20 + MediaQuery.paddingOf(context).right,
+                4,
               ),
+              child: Row(
+                children: [
+                  Icon(
+                    LucideIcons.sparkles,
+                    size: 16,
+                    color: context.colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sheetHeadingStyle(context, size: 15),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.plus_coach_clear_history,
+                    icon: const Icon(LucideIcons.trash2, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: controller.messages.isEmpty
+                        ? null
+                        : _clearHistory,
+                  ),
+                ],
+              ),
+            ),
             Expanded(
               child: _body(context, l10n, controller, name),
             ),

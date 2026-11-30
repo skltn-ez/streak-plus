@@ -5,8 +5,6 @@ import 'package:streak/app/classic_nav_bar.dart';
 import 'package:streak/app/home_shell.dart';
 import 'package:streak/app/plan_page.dart';
 import 'package:streak/core/widgets/view_selector.dart';
-// plus: phase 4 coach — the ✨ sheet button shares the selector row.
-import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/habits/pages/day_timeline_page.dart';
 import 'package:streak/features/todos/pages/todos_page.dart';
 
@@ -39,13 +37,10 @@ void main() {
     expect(selector, findsOneWidget);
     final screenWidth = tester.view.physicalSize.width /
         tester.view.devicePixelRatio;
-    // plus: the ✨ coach button sits beside the selector — the track keeps
-    // all remaining width (16px padding each side + 8px gap + button).
-    final coachButton = tester.getSize(find.byType(CoachSheetButton)).width;
     expect(
       tester.getSize(selector).width,
-      closeTo(screenWidth - 32 - 8 - coachButton, 0.5),
-      reason: '16px padding, 8px gap and the coach button on the right',
+      closeTo(screenWidth - 32, 0.5),
+      reason: '16px padding on each side, selector takes the rest',
     );
 
     expect(find.byType(DayTimelinePage), findsOneWidget);

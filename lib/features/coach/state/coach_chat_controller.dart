@@ -22,16 +22,13 @@ import 'package:streak/services/plus/coach_client.dart';
 /// Owns the Streak+ coach conversation (Streak+ phase 4,
 /// docs/plus/phase-coach.md §5–§8) and the daily-briefing cache.
 ///
-/// One shared instance backs the Coach segment, the ✨ sheet on every
-/// tab and the Today briefing card — they all read/write the same
-/// `plus_coach_messages` history (v1 assumption: the sheet shares the
-/// main thread; its origin screen only rides along in the context JSON
-/// as `current_screen`).
+/// One shared instance backs the Coach segment and the Today briefing
+/// card — they all read/write the same `plus_coach_messages` history.
+/// The coach has no entry points outside Insights → Coach.
 ///
 /// Data flow per send: append the user message → snapshot the app
 /// controllers into a [CoachContextInput] → `buildCoachContext` →
 /// prepend a system message (versioned prompt + context JSON, plus
-/// `current_screen`/`screen_note` when the sheet opened it) →
 /// `CoachClient.chat` with live deltas → `parseCoachJson` → store the
 /// assistant message with validated suggestions (never raw model JSON).
 ///
@@ -56,8 +53,8 @@ class CoachChatController extends ChangeNotifier {
     Future<CoachClient?> Function(CoachProvider provider)? clientFor,
     DateTime Function()? today,
     CoachContextInput Function()? inputBuilder,
-    // plus: the ✨ sheet is stateless per open (phase-coach §6) — pass
-    // persist: false and the conversation lives only in memory.
+    // plus: ephemeral mode for tests and any future non-persisted use —
+    // the conversation lives only in memory.
     bool persist = true,
   })  : _providers = providers,
         _fuel = fuel,
@@ -97,7 +94,6 @@ class CoachChatController extends ChangeNotifier {
   bool _stopped = false;
   int _generation = 0;
   CoachErrorKind? _lastError;
-  String? _lastScreen;
   bool _awaitingDisclosure = false;
   int? _lastErrorStatus;
 
@@ -166,11 +162,9 @@ class CoachChatController extends ChangeNotifier {
   // ---- chat ----------------------------------------------------------------
 
   /// Appends [text] as a user message and dispatches it to the provider.
-  /// [screen] is the ✨-sheet origin key ('today', 'fuel_nutrition', …)
-  /// added to the context JSON as `current_screen` + `screen_note`.
   /// Returns false when nothing was sent (empty, busy, no provider or
   /// disclosure pending — check [awaitingDisclosure]).
-  Future<bool> send(String text, {String? screen}) async {
+  Future<bool> send(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _isSending) return false;
     if (!await ensureDisclosureAccepted()) {
@@ -180,7 +174,6 @@ class CoachChatController extends ChangeNotifier {
     }
     _awaitingDisclosure = false;
     if (activeProvider == null) return false;
-    _lastScreen = screen;
 
     final user = CoachChatMessage.create(
       role: CoachChatMessage.roleUser,
@@ -309,7 +302,7 @@ class CoachChatController extends ChangeNotifier {
   /// context — pure computation, never a request. The UI offers
   /// "Refresh"; generation still only happens on an explicit tap.
   bool isBriefingStale(CoachReport report) =>
-      report.contextFingerprint != _fingerprint(null);
+      report.contextFingerprint != _fingerprint();
 
   /// Generates today's briefing on demand (button tap only — rendering
   /// never triggers this). Stores a new [CoachReport]; on provider error
@@ -333,7 +326,7 @@ class CoachChatController extends ChangeNotifier {
     _briefingError = null;
     notifyListeners();
     try {
-      final contextJson = _contextJson(null);
+      final contextJson = _contextJson();
       final fingerprint = _fingerprintOf(contextJson);
       final client = await _resolveClient(provider);
       if (client == null) {
@@ -423,7 +416,7 @@ class CoachChatController extends ChangeNotifier {
       if (client == null) {
         throw const CoachException(CoachErrorKind.keyRejected);
       }
-      final contextJson = _contextJson(_lastScreen);
+      final contextJson = _contextJson();
       final reply = await client.chat(
         messages: [
           _systemMessage(contextJson),
@@ -611,38 +604,17 @@ class CoachChatController extends ChangeNotifier {
   String _todayKey() => fuelDayKey(_today());
 
   /// The context JSON exactly as sent to the model: the bounded
-  /// [buildCoachContext] output plus `current_screen`/`screen_note` when
-  /// a sheet origin is known. Also the briefing fingerprint input.
-  String _contextJson(String? screen) {
+  /// [buildCoachContext] output. Also the briefing fingerprint input.
+  String _contextJson() {
     final input = _inputBuilder?.call() ?? _snapshotInput();
     final context = buildCoachContext(input: input, today: _today());
-    final map = Map<String, Object?>.from(context.toMap());
-    if (screen != null && screen.isNotEmpty) {
-      map['current_screen'] = screen;
-      map['screen_note'] = _screenNotes[screen] ?? screen;
-    }
-    return jsonEncode(map);
+    return jsonEncode(context.toMap());
   }
 
-  String _fingerprint(String? screen) =>
-      _fingerprintOf(_contextJson(screen));
+  String _fingerprint() => _fingerprintOf(_contextJson());
 
   static String _fingerprintOf(String contextJson) =>
       sha256.convert(utf8.encode(contextJson)).toString();
-
-  /// One-line English descriptions of each sheet origin — model-facing
-  /// context, not UI copy (no l10n needed).
-  static const _screenNotes = {
-    'today': 'the Today tab (daily habits and progress)',
-    'plan_timeline': 'Plan → Timeline (day schedule)',
-    'plan_todos': 'Plan → To-dos',
-    'fuel_nutrition': 'Fuel → Nutrition (meals and water logging)',
-    'fuel_weight': 'Fuel → Weight (weigh-ins and trends)',
-    'fuel_goals': 'Fuel → Goals (nutrition targets)',
-    'wallet': 'Wallet (expenses, income and monthly budget)',
-    'insights_stats': 'Insights → Stats (habit statistics)',
-    'insights_coach': 'Insights → Coach (this chat)',
-  };
 
   /// Snapshots the live controllers into a [CoachContextInput]. Spending
   /// is included ONLY when the user opted in — otherwise the wallet

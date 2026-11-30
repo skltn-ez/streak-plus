@@ -22,7 +22,6 @@ import 'package:streak/core/widgets/stat_columns.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/features/coach/pages/coach_chat_page.dart';
-import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/focus/data/focus_session.dart';
 import 'package:streak/features/focus/pages/focus_stats_page.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
@@ -90,8 +89,6 @@ class _ExpressStatisticsPageState extends State<ExpressStatisticsPage> {
             color: context.colors.onSurface,
           ),
         ),
-        // plus: phase 4 coach — ✨ sheet button in the tab header.
-        actions: const [CoachSheetButton(screen: 'insights_stats')],
       ),
       // plus: phase 4 coach — Stats | Coach segments, swipeable. The
       // existing ExpressTabs overview/activity structure stays inside

@@ -37,7 +37,6 @@ import 'package:streak/core/extensions/color_extensions.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/core/widgets/segmented_selector.dart';
 import 'package:streak/features/coach/pages/coach_chat_page.dart';
-import 'package:streak/features/coach/widgets/coach_kit.dart';
 
 class StatisticsPage extends StatefulWidget {
   const StatisticsPage({super.key});
@@ -89,8 +88,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: Text(context.l10n.statistics),
-        // plus: phase 4 coach — ✨ sheet button in the tab header.
-        actions: const [CoachSheetButton(screen: 'insights_stats')],
       ),
       // plus: phase 4 coach — Stats | Coach segments, swipeable like
       // FuelPage/PlanPage.

@@ -9,8 +9,6 @@ import 'package:streak/core/minimal/minimal_kit.dart';
 import 'package:streak/core/routing/app_navigator.dart';
 import 'package:streak/core/widgets/segment_pager.dart';
 import 'package:streak/core/widgets/segmented_selector.dart';
-// plus: phase 4 coach — ✨ sheet button next to the segment selector.
-import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/fuel/pages/goals_page.dart';
 // plus: phase 2 nutrition segment
 import 'package:streak/features/fuel/pages/nutrition_page.dart';
@@ -38,8 +36,6 @@ class FuelPage extends StatelessWidget {
       l10n.plus_fuel_weight_segment,
       l10n.plus_fuel_goals_segment,
     ];
-    // plus: phase 4 coach — sheet origin keys mirror the segment order.
-    const screens = ['fuel_nutrition', 'fuel_weight', 'fuel_goals'];
     final bodies = [
       const NutritionPage(),
       const WeightPage(),
@@ -72,21 +68,12 @@ class FuelPage extends StatelessWidget {
               12,
             ),
             // plus: same shared selector as PlanPage — Fuel and Plan look
-            // and animate identically inside the SegmentPager. The ✨
-            // coach button rides beside it and knows the active segment.
-            child: Row(
-              children: [
-                Expanded(
-                  child: SegmentedSelector(
-                    labels: segments,
-                    index: index,
-                    fraction: fraction,
-                    onChanged: onSelect,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                CoachSheetButton(screen: screens[index]),
-              ],
+            // and animate identically inside the SegmentPager.
+            child: SegmentedSelector(
+              labels: segments,
+              index: index,
+              fraction: fraction,
+              onChanged: onSelect,
             ),
           ),
         ],
