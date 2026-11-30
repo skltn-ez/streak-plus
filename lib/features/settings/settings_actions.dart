@@ -17,6 +17,7 @@ import 'package:streak/core/utils/app_dirs.dart';
 import 'package:streak/core/utils/app_snackbar.dart';
 import 'package:streak/core/utils/share_origin.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
+import 'package:streak/features/calendar/state/calendar_controller.dart'; // plus: phase-calendar
 import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/habits/state/categories_controller.dart';
 import 'package:streak/features/habits/state/habits_controller.dart';
@@ -88,6 +89,8 @@ class SettingsActions {
       context.read<TodosController>().reload();
       context.read<TodoTagsController>().reload();
       context.read<CategoriesController>().reload();
+      // plus: phase-calendar — pick up restored calendar settings/classes.
+      context.read<CalendarController>().reloadFromStore();
       AppSnackbar.success(context, context.l10n.habits_imported);
     } else {
       AppSnackbar.error(context, error);

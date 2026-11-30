@@ -744,6 +744,24 @@ class HabitsController extends ChangeNotifier {
         await LocalStore.writePlusProfile(profile);
       }
     }
+    // plus: phase-calendar — class schedules merge per id like the other
+    // record kinds; the settings singleton resolves last-writer-wins by
+    // the updatedAt stamp (same rule as folder sync).
+    final calendarClasses =
+        known(LocalStore.readClassSchedules(), (c) => c.id);
+    for (final cls in data.classSchedules) {
+      if (!calendarClasses.contains(cls.id)) {
+        await LocalStore.writeClassSchedule(cls);
+      }
+    }
+    if (data.calendarSettings case final calendarSettings?) {
+      final ours = LocalStore.readCalendarSettings();
+      final theirAt = (calendarSettings['updatedAt'] as num?)?.toInt() ?? 0;
+      final ourAt = (ours?['updatedAt'] as num?)?.toInt() ?? 0;
+      if (replace || ours == null || theirAt > ourAt) {
+        await LocalStore.writeCalendarSettings(calendarSettings);
+      }
+    }
     if (replace) {
       for (final entry in data.settings.entries) {
         final value = entry.value;

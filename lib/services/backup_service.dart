@@ -38,6 +38,8 @@ import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
+// plus: phase-calendar
+import 'package:streak/features/calendar/data/class_schedule.dart';
 import 'package:streak/services/vault_writer.dart';
 
 const _kBackupVersion = 2;
@@ -81,6 +83,9 @@ class BackupData {
     this.coachReports = const [],
     // plus: coach conversations (multi-chat follow-up)
     this.coachConversations = const [],
+    // plus: phase-calendar
+    this.calendarSettings,
+    this.classSchedules = const [],
   });
 
   final List<Habit> habits;
@@ -118,6 +123,9 @@ class BackupData {
   final List<CoachReport> coachReports;
   // plus: coach conversations (multi-chat follow-up).
   final List<CoachConversation> coachConversations;
+  // plus: phase-calendar — settings singleton map + class timetable rows.
+  final Map<String, Object?>? calendarSettings;
+  final List<ClassSchedule> classSchedules;
 
   bool get isEmpty =>
       habits.isEmpty &&
@@ -143,6 +151,9 @@ class BackupData {
       coachReports.isEmpty &&
       // plus: coach conversations (multi-chat follow-up)
       coachConversations.isEmpty &&
+      // plus: phase-calendar
+      (calendarSettings?.isEmpty ?? true) &&
+      classSchedules.isEmpty &&
       plusProfile == null;
 }
 
@@ -204,6 +215,11 @@ class BackupService {
         'plusCoachConversations': LocalStore.readCoachConversations()
             .map((c) => c.toMap())
             .toList(),
+        // plus: phase-calendar
+        'plusCalendarSettings': LocalStore.readCalendarSettings(),
+        'plusClassSchedules': LocalStore.readClassSchedules()
+            .map((c) => c.toMap())
+            .toList(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -254,6 +270,9 @@ class BackupService {
       LocalStore.readCoachReports().isNotEmpty ||
       // plus: coach conversations (multi-chat follow-up)
       LocalStore.readCoachConversations().isNotEmpty ||
+      // plus: phase-calendar
+      LocalStore.readCalendarSettings() != null ||
+      LocalStore.readClassSchedules().isNotEmpty ||
       LocalStore.readPlusProfile() != null;
 
   static Future<void> safetyCopy() async {
@@ -593,6 +612,17 @@ class BackupService {
     // old backups parse as empty.
     final coachConversations = collect(
         root['plusCoachConversations'], CoachConversation.fromMap);
+    // plus: phase-calendar — settings is a single map like the profile;
+    // class schedules collect tolerantly (bad rows count as skipped).
+    Map<String, Object?>? calendarSettings;
+    if (root['plusCalendarSettings'] is Map) {
+      calendarSettings =
+          Map<String, Object?>.from(root['plusCalendarSettings'] as Map);
+    }
+    // tryParse returns null on bad rows — the `!` throws inside collect's
+    // try, so malformed schedules count as skipped like every other type.
+    final classSchedules = collect(
+        root['plusClassSchedules'], (m) => ClassSchedule.tryParse(m)!);
     final data = BackupData(
       habits: habits,
       notes: collect(root['notes'], HabitNote.fromMap),
@@ -631,6 +661,10 @@ class BackupService {
       coachReports: coachReports,
       // plus: coach conversations (multi-chat follow-up)
       coachConversations: coachConversations,
+      // plus: phase-calendar — absent keys in old backups parse as
+      // empty / null.
+      calendarSettings: calendarSettings,
+      classSchedules: classSchedules,
     );
 
     if (data.isEmpty && data.deleted.isEmpty) {

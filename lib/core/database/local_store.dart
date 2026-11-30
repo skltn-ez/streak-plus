@@ -32,6 +32,8 @@ import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_message.dart';
 import 'package:streak/features/coach/data/coach_report.dart';
+// plus: phase-calendar
+import 'package:streak/features/calendar/data/class_schedule.dart';
 
 class LocalStore {
   const LocalStore._();
@@ -64,6 +66,12 @@ class LocalStore {
   static const _plusCoachReportsBox = 'plus_coach_reports';
   // plus: coach conversations (multi-chat follow-up)
   static const _plusCoachConversationsBox = 'plus_coach_conversations';
+  // plus: phase-calendar boxes
+  static const _plusCalendarSettingsBox = 'plus_calendar_settings';
+  static const _plusClassSchedulesBox = 'plus_class_schedules';
+  // plus: phase-calendar — the settings record is a singleton keyed like
+  // the other plus settings rows.
+  static const calendarSettingsRecordId = 'settings';
   static const _plusProfileKey = 'profile';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
@@ -101,6 +109,9 @@ class LocalStore {
   static late Box _plusCoachReports;
   // plus: coach conversations (multi-chat follow-up)
   static late Box _plusCoachConversations;
+  // plus: phase-calendar boxes
+  static late Box _plusCalendarSettings;
+  static late Box _plusClassSchedules;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -283,6 +294,9 @@ class LocalStore {
     // plus: coach conversations (multi-chat follow-up)
     _plusCoachConversations =
         await Hive.openBox(_plusCoachConversationsBox);
+    // plus: phase-calendar boxes
+    _plusCalendarSettings = await Hive.openBox(_plusCalendarSettingsBox);
+    _plusClassSchedules = await Hive.openBox(_plusClassSchedulesBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
     // plus: fold pre-conversations single-thread history into one
@@ -321,6 +335,9 @@ class LocalStore {
       _plusCoachReports,
       // plus: coach conversations (multi-chat follow-up)
       _plusCoachConversations,
+      // plus: phase-calendar boxes
+      _plusCalendarSettings,
+      _plusClassSchedules,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -1049,6 +1066,72 @@ class LocalStore {
     await _removed(ids);
   }
 
+  // plus: phase-calendar — the settings singleton (enabled flag,
+  // selected calendar ids, Uni calendar id) stored as one untyped map
+  // keyed calendarSettingsRecordId, and class schedules keyed by class
+  // id. Same contract: tolerant readers, _touch on writes, _removed on
+  // deletes so folder sync sees every change.
+
+  static Map<String, dynamic>? readCalendarSettings() {
+    try {
+      final raw = _plusCalendarSettings.get(calendarSettingsRecordId);
+      return raw is Map ? Map<String, dynamic>.from(raw) : null;
+    } catch (e) {
+      debugPrint('Skipped an unreadable calendar settings: $e');
+      return null;
+    }
+  }
+
+  static Future<void> writeCalendarSettings(
+      Map<String, dynamic> settings) async {
+    await _plusCalendarSettings
+        .put(calendarSettingsRecordId, Map<String, dynamic>.from(settings));
+    await _touch([calendarSettingsRecordId]);
+  }
+
+  static Future<void> removeCalendarSettings() async {
+    await _plusCalendarSettings.delete(calendarSettingsRecordId);
+    await _removed([calendarSettingsRecordId]);
+  }
+
+  static List<ClassSchedule> readClassSchedules() {
+    final result = <ClassSchedule>[];
+    for (final raw in _plusClassSchedules.values) {
+      final parsed = ClassSchedule.tryParse(raw);
+      if (parsed != null) {
+        result.add(parsed);
+      } else {
+        debugPrint('Skipped an unreadable class schedule: $raw');
+      }
+    }
+    return result;
+  }
+
+  static ClassSchedule? classSchedule(String id) {
+    try {
+      final raw = _plusClassSchedules.get(id);
+      return ClassSchedule.tryParse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeClassSchedule(ClassSchedule cls) async {
+    await _plusClassSchedules.put(cls.id, cls.toMap());
+    await _touch([cls.id]);
+  }
+
+  static Future<void> writeClassSchedules(Iterable<ClassSchedule> classes) async {
+    await _plusClassSchedules
+        .putAll({for (final c in classes) c.id: c.toMap()});
+    await _touch(classes.map((c) => c.id));
+  }
+
+  static Future<void> removeClassSchedule(String id) async {
+    await _plusClassSchedules.delete(id);
+    await _removed([id]);
+  }
+
   /// plus: folds pre-conversations history into conversations. Rows
   /// written before `conversationId` existed get assigned: all orphan
   /// messages join ONE migrated conversation titled from the first user
@@ -1351,6 +1434,9 @@ class LocalStore {
     await _plusCoachReports.clear();
     // plus: coach conversations (multi-chat follow-up)
     await _plusCoachConversations.clear();
+    // plus: phase-calendar boxes
+    await _plusCalendarSettings.clear();
+    await _plusClassSchedules.clear();
     await _categories.clear();
   }
 
@@ -1381,6 +1467,9 @@ class LocalStore {
     await _plusCoachReports.clear();
     // plus: coach conversations (multi-chat follow-up)
     await _plusCoachConversations.clear();
+    // plus: phase-calendar boxes
+    await _plusCalendarSettings.clear();
+    await _plusClassSchedules.clear();
     await _categories.clear();
     await _settings.clear();
     _changes = null;

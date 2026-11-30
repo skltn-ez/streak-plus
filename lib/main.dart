@@ -36,6 +36,8 @@ import 'package:streak/features/island/state/island_controller.dart';
 // plus: phase 4 coach
 import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
+// plus: phase-calendar
+import 'package:streak/features/calendar/state/calendar_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
 import 'package:streak/features/statistics/pages/statistics_page.dart';
@@ -242,6 +244,8 @@ void _run() {
             habits: context.read<HabitsController>(),
           ),
         ),
+        // plus: phase-calendar — device calendar + class timetable.
+        ChangeNotifierProvider(create: (_) => CalendarController()),
       ],
       child: DeskIslandHost.supported
           ? const DeskIslandViews(app: StreakApp())

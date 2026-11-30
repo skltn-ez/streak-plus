@@ -254,6 +254,23 @@ class FolderSync {
         LocalStore.coachConversation, (c) => c.toMap(),
         LocalStore.writeCoachConversation);
     await LocalStore.migrateCoachConversations();
+    // plus: phase-calendar — class schedules merge per-id like coach
+    // conversations; the settings map merges last-writer-wins by the
+    // updatedAt stamp the controller writes into it.
+    brought += await _records(data.classSchedules, stamps, (c) => c.id,
+        LocalStore.classSchedule, (c) => c.toMap(),
+        LocalStore.writeClassSchedule);
+    final theirCalendar = data.calendarSettings;
+    if (theirCalendar != null) {
+      final ours = LocalStore.readCalendarSettings();
+      final theirAt =
+          (theirCalendar['updatedAt'] as num?)?.toInt() ?? 0;
+      final ourAt = (ours?['updatedAt'] as num?)?.toInt() ?? 0;
+      if (ours == null || theirAt > ourAt) {
+        await LocalStore.writeCalendarSettings(theirCalendar);
+        brought++;
+      }
+    }
     final theirProfile = data.plusProfile;
     if (theirProfile != null) {
       final ourProfile = LocalStore.readPlusProfile();
@@ -394,6 +411,16 @@ class FolderSync {
     }
     if (LocalStore.coachReport(id) != null) {
       await LocalStore.removeCoachReport(id);
+      return true;
+    }
+    // plus: phase-calendar
+    if (LocalStore.classSchedule(id) != null) {
+      await LocalStore.removeClassSchedule(id);
+      return true;
+    }
+    if (id == LocalStore.calendarSettingsRecordId &&
+        LocalStore.readCalendarSettings() != null) {
+      await LocalStore.removeCalendarSettings();
       return true;
     }
     return false;
