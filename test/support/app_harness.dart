@@ -15,6 +15,8 @@ import 'package:streak/features/focus/state/focus_controller.dart';
 import 'package:streak/features/fuel/state/fuel_controller.dart';
 // plus: phase 2 nutrition
 import 'package:streak/features/fuel/state/nutrition_controller.dart';
+// plus: phase 3 wallet
+import 'package:streak/features/wallet/state/wallet_controller.dart';
 import 'package:streak/features/habits/data/completion.dart';
 import 'package:streak/features/habits/data/habit_note.dart';
 import 'package:streak/features/habits/data/habit.dart';
@@ -205,6 +207,8 @@ Future<void> pumpScreen(
         ChangeNotifierProvider(create: (_) => FuelController()),
         // plus: phase 2 nutrition
         ChangeNotifierProvider(create: (_) => NutritionController()),
+        // plus: phase 3 wallet
+        ChangeNotifierProvider(create: (_) => WalletController()),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

@@ -103,10 +103,18 @@ class NotificationService {
 
   static void Function(String habitId)? onOpenHabit;
   static void Function([String? todoId])? onOpenTodos;
+  // plus: wallet budget alert tap → open the Wallet tab (wired by the
+  // orchestrator/Lane T; null until then, tap is a safe no-op).
+  static void Function()? onOpenWallet;
   static void Function()? onHabitsChanged;
   static void Function()? onTodosChanged;
 
   static const _todoPayload = 'todo:';
+  // plus:
+  static const _walletPayload = 'wallet:';
+  static const _walletAlertId = 991001;
+  static const _walletChannelId = 'wallet_alerts';
+  static const _walletChannelName = 'Wallet alerts';
 
   String? pendingHabitId;
 
@@ -151,6 +159,11 @@ class NotificationService {
   }
 
   static void openFromPayload(String payload) {
+    // plus:
+    if (payload.startsWith(_walletPayload)) {
+      onOpenWallet?.call();
+      return;
+    }
     if (payload.startsWith(_todoPayload)) {
       onOpenTodos?.call(payload.substring(_todoPayload.length));
     } else {
@@ -1086,6 +1099,50 @@ class NotificationService {
       details,
       payload: payload,
     );
+  }
+
+  // plus: immediate budget-threshold alert (phase 3 wallet). Uses its own
+  // Android channel so habit reminders are untouched; the payload routes
+  // taps to [onOpenWallet].
+  Future<void> showWalletBudgetAlert({
+    required String title,
+    required String body,
+  }) async {
+    if (!_ready) await initialize();
+    try {
+      if (Platform.isAndroid) {
+        await _plugin
+            .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>()
+            ?.createNotificationChannel(const AndroidNotificationChannel(
+              _walletChannelId,
+              _walletChannelName,
+              description: 'Monthly budget alerts',
+              importance: Importance.high,
+            ));
+      }
+      await _plugin.show(
+        _walletAlertId,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _walletChannelId,
+            _walletChannelName,
+            channelDescription: 'Monthly budget alerts',
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: 'ic_stat_notify',
+          ),
+          windows: Platform.isWindows
+              ? WindowsNotificationDetails(audio: _windowsSound)
+              : null,
+        ),
+        payload: _walletPayload,
+      );
+    } catch (e) {
+      debugPrint('Wallet budget alert failed: $e');
+    }
   }
 
   Future<void> cancelTodo(String todoId) async {

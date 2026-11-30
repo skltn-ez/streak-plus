@@ -20,6 +20,8 @@ import 'package:streak/features/fuel/state/fuel_controller.dart';
 import 'package:streak/features/fuel/state/nutrition_controller.dart';
 // plus: phase 2 seed foods
 import 'package:streak/features/fuel/data/seed_foods.dart';
+// plus: phase 3 wallet
+import 'package:streak/features/wallet/state/wallet_controller.dart';
 import 'package:streak/features/focus/pages/focus_page.dart';
 import 'package:streak/features/focus/state/focus_actions.dart';
 import 'package:streak/features/focus/state/focus_controller.dart';
@@ -200,6 +202,19 @@ void _run() {
         ChangeNotifierProvider(create: (_) => FuelController()),
         // plus: phase 2 nutrition
         ChangeNotifierProvider(create: (_) => NutritionController()),
+        // plus: phase 3 wallet — the post-frame callback runs the budget
+        // alert check once at startup (spec §3: event-driven, not
+        // scheduled). NotificationService.onOpenWallet stays unset until
+        // Lane T wires the Wallet tab in home_shell.
+        ChangeNotifierProvider(
+          create: (_) {
+            final wallet = WalletController();
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => unawaited(wallet.checkBudgetAlerts()),
+            );
+            return wallet;
+          },
+        ),
         ChangeNotifierProvider(create: (_) => IslandController()),
         ChangeNotifierProvider(
           create: (context) {

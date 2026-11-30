@@ -27,6 +27,10 @@ import 'package:streak/features/fuel/data/nutrition_target.dart';
 import 'package:streak/features/fuel/data/profile.dart';
 import 'package:streak/features/fuel/data/water_entry.dart';
 import 'package:streak/features/fuel/data/weight_entry.dart';
+// plus: phase 3 wallet
+import 'package:streak/features/wallet/data/wallet_category.dart';
+import 'package:streak/features/wallet/data/wallet_settings.dart';
+import 'package:streak/features/wallet/data/wallet_transaction.dart';
 import 'package:streak/services/vault_writer.dart';
 
 const _kBackupVersion = 2;
@@ -58,6 +62,10 @@ class BackupData {
     this.meals = const [],
     this.foodLogDays = const [],
     this.waterEntries = const [],
+    // plus: phase 3 wallet
+    this.walletTransactions = const [],
+    this.walletCategoryPrefs = const [],
+    this.walletSettings,
   });
 
   final List<Habit> habits;
@@ -83,6 +91,10 @@ class BackupData {
   final List<MealEntry> meals;
   final List<FoodLogDay> foodLogDays;
   final List<WaterEntry> waterEntries;
+  // plus: phase 3 wallet
+  final List<WalletTransaction> walletTransactions;
+  final List<WalletCategoryPref> walletCategoryPrefs;
+  final WalletSettings? walletSettings;
 
   bool get isEmpty =>
       habits.isEmpty &&
@@ -96,6 +108,10 @@ class BackupData {
       meals.isEmpty &&
       foodLogDays.isEmpty &&
       waterEntries.isEmpty &&
+      // plus: phase 3 wallet
+      walletTransactions.isEmpty &&
+      walletCategoryPrefs.isEmpty &&
+      walletSettings == null &&
       plusProfile == null;
 }
 
@@ -133,6 +149,14 @@ class BackupService {
             LocalStore.readFoodLogDays().map((d) => d.toMap()).toList(),
         'plusWater':
             LocalStore.readWaterEntries().map((w) => w.toMap()).toList(),
+        // plus: phase 3 wallet
+        'plusWalletTxns': LocalStore.readWalletTransactions()
+            .map((t) => t.toMap())
+            .toList(),
+        'plusWalletCatPrefs': LocalStore.readWalletCategoryPrefs()
+            .map((p) => p.toMap())
+            .toList(),
+        'plusWalletSettings': LocalStore.readWalletSettings()?.toMap(),
         'settings': {
           for (final key in backupSettingKeys)
             if (LocalStore.setting<Object?>(key, null) case final value?)
@@ -171,6 +195,10 @@ class BackupService {
       LocalStore.readMeals().isNotEmpty ||
       LocalStore.readFoodLogDays().isNotEmpty ||
       LocalStore.readWaterEntries().isNotEmpty ||
+      // plus: phase 3 wallet
+      LocalStore.readWalletTransactions().isNotEmpty ||
+      LocalStore.readWalletCategoryPrefs().isNotEmpty ||
+      LocalStore.readWalletSettings() != null ||
       LocalStore.readPlusProfile() != null;
 
   static Future<void> safetyCopy() async {
@@ -474,6 +502,20 @@ class BackupService {
     final meals = collect(root['plusMeals'], MealEntry.fromMap);
     final foodLogDays = collect(root['plusFoodLogDays'], FoodLogDay.fromMap);
     final waterEntries = collect(root['plusWater'], WaterEntry.fromMap);
+    // plus: phase 3 wallet — absent keys in old backups parse as empty.
+    final walletTransactions =
+        collect(root['plusWalletTxns'], WalletTransaction.fromMap);
+    final walletCategoryPrefs =
+        collect(root['plusWalletCatPrefs'], WalletCategoryPref.fromMap);
+    WalletSettings? walletSettings;
+    if (root['plusWalletSettings'] is Map) {
+      try {
+        walletSettings = WalletSettings.fromMap(
+            Map<String, dynamic>.from(root['plusWalletSettings'] as Map));
+      } catch (_) {
+        skipped++;
+      }
+    }
     final data = BackupData(
       habits: habits,
       notes: collect(root['notes'], HabitNote.fromMap),
@@ -500,6 +542,10 @@ class BackupService {
       meals: meals,
       foodLogDays: foodLogDays,
       waterEntries: waterEntries,
+      // plus: phase 3 wallet
+      walletTransactions: walletTransactions,
+      walletCategoryPrefs: walletCategoryPrefs,
+      walletSettings: walletSettings,
     );
 
     if (data.isEmpty && data.deleted.isEmpty) {

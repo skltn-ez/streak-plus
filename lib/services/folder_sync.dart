@@ -7,6 +7,8 @@ import 'package:streak/features/habits/data/completion.dart';
 import 'package:streak/features/island/data/island_piece.dart';
 import 'package:streak/services/backup_service.dart';
 import 'package:streak/services/notification_service.dart';
+// plus: phase 3 wallet
+import 'package:streak/features/wallet/data/wallet_settings.dart';
 
 class FolderSync {
   const FolderSync._();
@@ -193,6 +195,35 @@ class FolderSync {
         LocalStore.foodLogDay, (d) => d.toMap(), LocalStore.writeFoodLogDay);
     brought += await _records(data.waterEntries, stamps, (w) => w.id,
         LocalStore.waterEntry, (w) => w.toMap(), LocalStore.writeWaterEntry);
+    // plus: phase 3 wallet — transactions and category prefs merge
+    // per-id like todos; the settings singleton merges last-writer-wins
+    // by updatedAt with the alert dedup keys unioned (same choice as
+    // the profile above).
+    brought += await _records(data.walletTransactions, stamps, (t) => t.id,
+        LocalStore.walletTransaction, (t) => t.toMap(),
+        LocalStore.writeWalletTransaction);
+    brought += await _records(data.walletCategoryPrefs, stamps, (p) => p.id,
+        LocalStore.walletCategoryPref, (p) => p.toMap(),
+        LocalStore.writeWalletCategoryPref);
+    final theirWallet = data.walletSettings;
+    if (theirWallet != null) {
+      final ours = LocalStore.readWalletSettings();
+      if (ours == null) {
+        await LocalStore.writeWalletSettings(theirWallet);
+        brought++;
+      } else {
+        final newer = theirWallet.updatedAt > ours.updatedAt;
+        final base = newer ? theirWallet : ours;
+        final mergedKeys = {...base.alertedKeys, ...theirWallet.alertedKeys};
+        if (newer || mergedKeys.length != base.alertedKeys.length) {
+          await LocalStore.writeWalletSettings(base.copyWith(
+            alertedKeys: mergedKeys,
+            updatedAt: newer ? theirWallet.updatedAt : ours.updatedAt,
+          ));
+          brought++;
+        }
+      }
+    }
     final theirProfile = data.plusProfile;
     if (theirProfile != null) {
       final ourProfile = LocalStore.readPlusProfile();
@@ -293,6 +324,20 @@ class FolderSync {
     }
     if (LocalStore.waterEntry(id) != null) {
       await LocalStore.removeWaterEntry(id);
+      return true;
+    }
+    // plus: phase 3 wallet
+    if (LocalStore.walletTransaction(id) != null) {
+      await LocalStore.removeWalletTransaction(id);
+      return true;
+    }
+    if (LocalStore.walletCategoryPref(id) != null) {
+      await LocalStore.removeWalletCategoryPref(id);
+      return true;
+    }
+    if (id == walletSettingsRecordId &&
+        LocalStore.readWalletSettings() != null) {
+      await LocalStore.removeWalletSettings();
       return true;
     }
     return false;

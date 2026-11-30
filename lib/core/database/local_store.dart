@@ -21,6 +21,10 @@ import 'package:streak/features/fuel/data/nutrition_target.dart';
 import 'package:streak/features/fuel/data/profile.dart';
 import 'package:streak/features/fuel/data/water_entry.dart';
 import 'package:streak/features/fuel/data/weight_entry.dart';
+// plus: phase 3 wallet
+import 'package:streak/features/wallet/data/wallet_category.dart';
+import 'package:streak/features/wallet/data/wallet_settings.dart';
+import 'package:streak/features/wallet/data/wallet_transaction.dart';
 
 class LocalStore {
   const LocalStore._();
@@ -41,6 +45,10 @@ class LocalStore {
   static const _plusMealsBox = 'plus_meals';
   static const _plusFoodLogDaysBox = 'plus_food_log_days';
   static const _plusWaterBox = 'plus_water';
+  // plus: phase 3 wallet boxes
+  static const _plusWalletTxnsBox = 'plus_wallet_txns';
+  static const _plusWalletCatPrefsBox = 'plus_wallet_cat_prefs';
+  static const _plusWalletSettingsBox = 'plus_wallet_settings';
   static const _plusProfileKey = 'profile';
   static const _changesKey = 'syncChanges';
   static const _deletedKey = 'syncDeleted';
@@ -66,6 +74,10 @@ class LocalStore {
   static late Box _plusMeals;
   static late Box _plusFoodLogDays;
   static late Box _plusWater;
+  // plus: phase 3 wallet boxes
+  static late Box _plusWalletTxns;
+  static late Box _plusWalletCatPrefs;
+  static late Box _plusWalletSettings;
 
   static int _writing = 0;
   static String _habitsStamp = '';
@@ -235,6 +247,10 @@ class LocalStore {
     _plusMeals = await Hive.openBox(_plusMealsBox);
     _plusFoodLogDays = await Hive.openBox(_plusFoodLogDaysBox);
     _plusWater = await Hive.openBox(_plusWaterBox);
+    // plus: phase 3 wallet boxes
+    _plusWalletTxns = await Hive.openBox(_plusWalletTxnsBox);
+    _plusWalletCatPrefs = await Hive.openBox(_plusWalletCatPrefsBox);
+    _plusWalletSettings = await Hive.openBox(_plusWalletSettingsBox);
     final movedFrom = DataLocation.rewriteFrom;
     if (movedFrom != null) await _followMove(movedFrom);
   }
@@ -258,6 +274,10 @@ class LocalStore {
       _plusMeals,
       _plusFoodLogDays,
       _plusWater,
+      // plus: phase 3 wallet boxes
+      _plusWalletTxns,
+      _plusWalletCatPrefs,
+      _plusWalletSettings,
     ]) {
       for (final key in box.keys.toList()) {
         final value = box.get(key);
@@ -650,6 +670,125 @@ class LocalStore {
     await _removed(ids);
   }
 
+  // plus: phase 3 wallet — transactions, per-category prefs and the
+  // single settings record. Same contract: tolerant readers, _touch on
+  // writes, _removed on deletes so folder sync sees every change.
+
+  static List<WalletTransaction> readWalletTransactions() {
+    final result = <WalletTransaction>[];
+    for (final raw in _plusWalletTxns.values) {
+      try {
+        result.add(
+            WalletTransaction.fromMap(Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable wallet transaction: $e');
+      }
+    }
+    return result;
+  }
+
+  static WalletTransaction? walletTransaction(String id) {
+    try {
+      final raw = _plusWalletTxns.get(id);
+      return raw is Map
+          ? WalletTransaction.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeWalletTransaction(WalletTransaction txn) async {
+    await _plusWalletTxns.put(txn.id, txn.toMap());
+    await _touch([txn.id]);
+  }
+
+  static Future<void> writeWalletTransactions(
+      Iterable<WalletTransaction> txns) async {
+    await _plusWalletTxns.putAll({for (final t in txns) t.id: t.toMap()});
+    await _touch(txns.map((t) => t.id));
+  }
+
+  static Future<void> removeWalletTransaction(String id) async {
+    await _plusWalletTxns.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeWalletTransactions(Iterable<String> ids) async {
+    await _plusWalletTxns.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  static List<WalletCategoryPref> readWalletCategoryPrefs() {
+    final result = <WalletCategoryPref>[];
+    for (final raw in _plusWalletCatPrefs.values) {
+      try {
+        result.add(WalletCategoryPref.fromMap(
+            Map<String, dynamic>.from(raw as Map)));
+      } catch (e) {
+        debugPrint('Skipped an unreadable wallet category pref: $e');
+      }
+    }
+    return result;
+  }
+
+  static WalletCategoryPref? walletCategoryPref(String id) {
+    try {
+      final raw = _plusWalletCatPrefs.get(id);
+      return raw is Map
+          ? WalletCategoryPref.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeWalletCategoryPref(WalletCategoryPref pref) async {
+    await _plusWalletCatPrefs.put(pref.id, pref.toMap());
+    await _touch([pref.id]);
+  }
+
+  static Future<void> writeWalletCategoryPrefs(
+      Iterable<WalletCategoryPref> prefs) async {
+    await _plusWalletCatPrefs
+        .putAll({for (final p in prefs) p.id: p.toMap()});
+    await _touch(prefs.map((p) => p.id));
+  }
+
+  static Future<void> removeWalletCategoryPref(String id) async {
+    await _plusWalletCatPrefs.delete(id);
+    await _removed([id]);
+  }
+
+  static Future<void> removeWalletCategoryPrefs(Iterable<String> ids) async {
+    await _plusWalletCatPrefs.deleteAll(ids);
+    await _removed(ids);
+  }
+
+  // The settings record is a singleton keyed walletSettingsRecordId —
+  // synced like the profile (last-writer-wins by updatedAt).
+  static WalletSettings? readWalletSettings() {
+    try {
+      final raw = _plusWalletSettings.get(walletSettingsRecordId);
+      return raw is Map
+          ? WalletSettings.fromMap(Map<String, dynamic>.from(raw))
+          : null;
+    } catch (e) {
+      debugPrint('Skipped an unreadable wallet settings: $e');
+      return null;
+    }
+  }
+
+  static Future<void> writeWalletSettings(WalletSettings settings) async {
+    await _plusWalletSettings.put(walletSettingsRecordId, settings.toMap());
+    await _touch([walletSettingsRecordId]);
+  }
+
+  static Future<void> removeWalletSettings() async {
+    await _plusWalletSettings.delete(walletSettingsRecordId);
+    await _removed([walletSettingsRecordId]);
+  }
+
   static List<FocusSession> readFocusSessions() {
     final result = <FocusSession>[];
     for (final raw in _focus.values) {
@@ -878,6 +1017,10 @@ class LocalStore {
     await _plusMeals.clear();
     await _plusFoodLogDays.clear();
     await _plusWater.clear();
+    // plus: phase 3 wallet boxes
+    await _plusWalletTxns.clear();
+    await _plusWalletCatPrefs.clear();
+    await _plusWalletSettings.clear();
     await _categories.clear();
   }
 
@@ -896,6 +1039,10 @@ class LocalStore {
     await _plusMeals.clear();
     await _plusFoodLogDays.clear();
     await _plusWater.clear();
+    // plus: phase 3 wallet boxes
+    await _plusWalletTxns.clear();
+    await _plusWalletCatPrefs.clear();
+    await _plusWalletSettings.clear();
     await _categories.clear();
     await _settings.clear();
     _changes = null;
