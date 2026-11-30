@@ -24,6 +24,19 @@ Future<void> _flush(WidgetTester tester) => tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 60)),
     );
 
+/// Waits for an open sheet to finish its real async save and dismiss.
+/// The sheet pops only after the Hive write lands, which `pump` cannot
+/// see — under suite load a single [_flush] is sometimes too short, so
+/// keep flushing real time until no BottomSheet remains in the tree.
+Future<void> _waitSheetClosed(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
+    if (find.byType(BottomSheet).evaluate().isEmpty) break;
+    await _flush(tester);
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
 /// Types [digits] on the open sheet's keypad. The keypad sits after the
 /// amount readout in the tree, so `.last` always hits a key, never the
 /// readout's formatted text.
@@ -59,8 +72,7 @@ Future<void> _addTransaction(
   await tester.tap(_inSheet(categoryLabel));
   await tester.pumpAndSettle();
   await tester.tap(_inSheet('Save'));
-  await _flush(tester);
-  await tester.pumpAndSettle();
+  await _waitSheetClosed(tester);
   // The success snackbar floats above the FAB for ~3s and can cover the
   // last tile row; let it expire so later taps never hit it.
   await tester.pump(const Duration(seconds: 4));
@@ -127,8 +139,7 @@ void main() {
     await tester.pump();
     await _typeAmount(tester, '750');
     await tester.tap(_inSheet('Save'));
-    await _flush(tester);
-    await tester.pumpAndSettle();
+    await _waitSheetClosed(tester);
 
     expect(find.text('-750'), findsOneWidget);
     expect(find.text('-500'), findsNothing);
@@ -153,6 +164,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Delete this transaction?'), findsOneWidget);
     await tester.tap(find.text('Delete'));
+    // The delete is a real async write; give it room before settling so
+    // the confirmation snackbar is actually on screen for the expects.
+    await _flush(tester);
     await _flush(tester);
     await tester.pumpAndSettle();
 
@@ -176,8 +190,7 @@ void main() {
     await tester.pumpAndSettle();
     await _typeAmount(tester, '10000');
     await tester.tap(_inSheet('Save'));
-    await _flush(tester);
-    await tester.pumpAndSettle();
+    await _waitSheetClosed(tester);
 
     expect(find.text('Budget saved'), findsOneWidget);
     // left = 10,000 − 500 = 9,500; bar text "500 of 10,000" at 5%.
