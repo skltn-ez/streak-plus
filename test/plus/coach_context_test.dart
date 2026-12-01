@@ -964,6 +964,120 @@ void main() {
       expect(ctx.utf8Length, lessThanOrEqualTo(coachContextMaxBytes));
     });
   });
+
+  group('buildCoachContext — day-key normalization (audit D1)', () {
+    // Upstream helpers emit 'DD-MM-YYYY', Plus fuel records 'YYYY-MM-DD'.
+    // Whatever a caller passes, the model must only ever see ISO dates
+    // and windows/ordering must resolve correctly.
+    final upstreamDay = RegExp(r'\b\d{2}-\d{2}-\d{4}\b');
+
+    test('DD-MM-YYYY inputs are emitted as ISO and resolve correctly', () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          // '14-03-2025' is one day before today (2025-03-15).
+          latestWeight: const WeightEntry(
+            id: 'w1',
+            localDate: '14-03-2025',
+            weightKg: 81.5,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+          dailyWeights: const {'14-03-2025': 81.5, '15-03-2025': 81.4},
+          // Effective 2025-03-01 — must beat '2025-01-01' default and
+          // apply to every reported day.
+          targets: [target(effectiveFrom: '01-03-2025', calories: 2100)],
+          nutritionDays: [day('14-03-2025', kcal: 1900)],
+          habits: [
+            CoachHabitInput(
+              name: 'Run',
+              isDoneOn: (_) => true,
+              notes: const [
+                CoachHabitNoteInput(date: '10-03-2025', text: 'older'),
+                CoachHabitNoteInput(date: '14-03-2025', text: 'newer'),
+              ],
+            ),
+          ],
+          todos: const [
+            CoachTodoInput(title: 'Call bank', dueDate: '16-03-2025'),
+          ],
+        ),
+        today: todayDate,
+      );
+      final json = ctx.toJson();
+      expect(upstreamDay.hasMatch(json), isFalse,
+          reason: 'no DD-MM-YYYY date may reach the model');
+
+      final map = ctx.toMap();
+      // Weight: latest entry normalized; trend saw the weigh-ins.
+      final weight = map['weight'] as Map;
+      expect(
+        (weight['latest_weigh_in'] as Map)['local_date'],
+        '2025-03-14',
+      );
+      final trend = weight['trend_28d'] as Map;
+      expect(trend['logged_days'], greaterThanOrEqualTo(2));
+
+      // Targets: the normalized effectiveFrom resolved and is emitted ISO.
+      final targets = map['targets'] as Map;
+      expect(targets['effective_from'], '2025-03-01');
+      expect(targets['calories'], 2100);
+
+      // Nutrition: the DD-MM-YYYY day landed on 2025-03-14 as marked.
+      final nutDays =
+          (map['nutrition_7d'] as Map)['days'] as List;
+      final byDate = {
+        for (final d in nutDays) (d as Map)['date']: d,
+      };
+      expect(byDate['2025-03-14']!['status'], 'marked');
+      expect(byDate['2025-03-14']!['kcal'], 1900);
+
+      // Habit notes: both inside the window, newest ISO first.
+      final habit =
+          ((map['habits_week'] as Map)['habits'] as List).first as Map;
+      final notes = habit['notes'] as List;
+      expect(notes, hasLength(2));
+      expect((notes[0] as Map)['date'], '2025-03-14');
+      expect((notes[1] as Map)['date'], '2025-03-10');
+
+      // Todo due date normalized.
+      final todos = map['todos'] as Map;
+      final open = todos['open'] as List;
+      expect((open.first as Map)['due'], '2025-03-16');
+    });
+
+    test('mixed formats in one input never leak DD-MM-YYYY', () {
+      final ctx = buildCoachContext(
+        input: CoachContextInput(
+          dailyWeights: const {
+            '2025-03-14': 80.0, // ISO
+            '13-03-2025': 80.2, // upstream
+          },
+          nutritionDays: [
+            day('2025-03-14'),
+            day('13-03-2025'),
+          ],
+          todos: const [
+            CoachTodoInput(title: 'a', dueDate: '14-03-2025'),
+            CoachTodoInput(title: 'b', dueDate: '2025-03-15'),
+          ],
+        ),
+        today: todayDate,
+      );
+      expect(upstreamDay.hasMatch(ctx.toJson()), isFalse);
+      // Both weight days counted — ISO and upstream keys merged.
+      final trend =
+          (ctx.toMap()['weight'] as Map)['trend_28d'] as Map;
+      expect(trend['logged_days'], 2);
+      // Both nutrition days marked on their ISO dates.
+      final days =
+          (ctx.toMap()['nutrition_7d'] as Map)['days'] as List;
+      final byDate = {
+        for (final d in days) (d as Map)['date']: d,
+      };
+      expect(byDate['2025-03-13']!['status'], 'marked');
+      expect(byDate['2025-03-14']!['status'], 'marked');
+    });
+  });
 }
 
 String _key(DateTime d) =>

@@ -3,6 +3,8 @@
 // selection persistence, day filtering, event CRUD, the class→event
 // lifecycle (create/update/recreate-after-external-delete) and the
 // permission-revoked paths. No plugin, no device calendar.
+import 'dart:async';
+
 import 'package:device_calendar_plus/device_calendar_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:streak/core/database/local_store.dart';
@@ -838,4 +840,61 @@ void main() {
       expect(controller.calendars.map((c) => c.id), ['a']);
     });
   });
+
+  group('request sequencing (audit C2)', () {
+    test('a stale loadEvents result never overwrites a newer request',
+        () async {
+      // First listEvents parks on a gate; the second answers at once.
+      // Completing the stale one LAST must not clobber the fresh state.
+      final gates = [
+        for (var i = 0; i < 2; i++) Completer<List<Event>>(),
+      ];
+      final repo = _GatedCalendarRepository(gates: gates);
+      final controller = CalendarController(repository: repo);
+      await controller.setEnabled(true);
+
+      final day = DateTime(2025, 6, 9);
+      Event ev(String id, String title) => FakeCalendarRepository.event(
+            eventId: id,
+            calendarId: 'a',
+            title: title,
+            startDate: day,
+            endDate: day.add(const Duration(hours: 1)),
+          );
+
+      final stale = controller.loadEvents(day, day.add(const Duration(days: 1)));
+      final fresh = controller.loadEvents(day, day.add(const Duration(days: 1)));
+
+      gates[1].complete([ev('b', 'Fresh')]);
+      await fresh;
+      expect(controller.events.map((e) => e.title), ['Fresh']);
+
+      gates[0].complete([ev('a', 'Stale')]);
+      await stale;
+      expect(controller.events.map((e) => e.title), ['Fresh']);
+      expect(controller.eventsLoading, isFalse);
+    });
+  });
+}
+
+/// FakeCalendarRepository whose first [gates] listEvents calls park on
+/// the provided completers — lets a test finish requests out of order.
+class _GatedCalendarRepository extends FakeCalendarRepository {
+  _GatedCalendarRepository({required this.gates})
+      : super(calendars: [_cal('a')]);
+
+  final List<Completer<List<Event>>> gates;
+  var _calls = 0;
+
+  @override
+  Future<List<Event>> listEvents(
+    DateTime start,
+    DateTime end, {
+    List<String>? calendarIds,
+  }) {
+    if (_calls < gates.length) {
+      return gates[_calls++].future;
+    }
+    return super.listEvents(start, end, calendarIds: calendarIds);
+  }
 }

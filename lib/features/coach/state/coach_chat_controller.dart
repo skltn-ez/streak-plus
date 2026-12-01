@@ -135,7 +135,28 @@ class CoachChatController extends ChangeNotifier {
   bool _briefingGenerating = false;
   String? _briefingError;
 
+  /// plus: audit C1 — set by [dispose]; every notify goes through
+  /// [_notify] so late stream deltas, Hive-write completions and
+  /// folder-sync reloads can never touch a dead controller.
+  bool _disposed = false;
+
   // ---- state --------------------------------------------------------------
+
+  /// plus: notifies only while alive — ChangeNotifier.notifyListeners
+  /// after dispose is a framework error in debug and meaningless in
+  /// release.
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    // Invalidate any in-flight send/briefing: the generation checks in
+    // _dispatch/generateBriefing drop their late deltas and results.
+    _generation++;
+    super.dispose();
+  }
 
   /// Stored history across ALL conversations, oldest first — use
   /// [messages] for the active thread.
@@ -253,7 +274,7 @@ class CoachChatController extends ChangeNotifier {
     await (_providers?.markDisclosureAccepted() ?? Future.value());
     if (_awaitingDisclosure) {
       _awaitingDisclosure = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -268,7 +289,7 @@ class CoachChatController extends ChangeNotifier {
     _freshChat = false;
     _lastError = null;
     _lastErrorStatus = null;
-    notifyListeners();
+    _notify();
   }
 
   /// Shows a fresh empty chat; the next [send] creates a new
@@ -279,7 +300,7 @@ class CoachChatController extends ChangeNotifier {
     _freshChat = true;
     _lastError = null;
     _lastErrorStatus = null;
-    notifyListeners();
+    _notify();
   }
 
   /// Renames [conversationId]; a blank title is ignored (titles are
@@ -292,7 +313,7 @@ class CoachChatController extends ChangeNotifier {
     final updated = _conversations[index].copyWith(title: trimmed);
     _conversations[index] = updated;
     _conversations.sort(_conversationOrder);
-    notifyListeners();
+    _notify();
     if (_persist) await LocalStore.writeCoachConversation(updated);
   }
 
@@ -313,7 +334,7 @@ class CoachChatController extends ChangeNotifier {
     }
     _lastError = null;
     _lastErrorStatus = null;
-    notifyListeners();
+    _notify();
     if (!_persist) return;
     await LocalStore.removeCoachConversation(conversationId);
     if (doomed.isNotEmpty) {
@@ -333,7 +354,7 @@ class CoachChatController extends ChangeNotifier {
     _freshChat = true;
     _lastError = null;
     _lastErrorStatus = null;
-    notifyListeners();
+    _notify();
     if (!_persist) return;
     if (conversationIds.isNotEmpty) {
       await LocalStore.removeCoachConversations(conversationIds);
@@ -353,7 +374,7 @@ class CoachChatController extends ChangeNotifier {
     if (trimmed.isEmpty || _isSending) return false;
     if (!await ensureDisclosureAccepted()) {
       _awaitingDisclosure = true;
-      notifyListeners();
+      _notify();
       return false;
     }
     _awaitingDisclosure = false;
@@ -369,7 +390,7 @@ class CoachChatController extends ChangeNotifier {
     );
     _messages.add(user);
     _messages.sort(_messageOrder);
-    notifyListeners();
+    _notify();
     if (_persist) await LocalStore.writeCoachMessage(user);
     await _dispatch(user);
     return true;
@@ -394,7 +415,7 @@ class CoachChatController extends ChangeNotifier {
     _conversations.sort(_conversationOrder);
     _activeConversationId = conversation.id;
     _freshChat = false;
-    notifyListeners();
+    _notify();
     if (_persist) {
       await LocalStore.writeCoachConversation(conversation);
     }
@@ -411,7 +432,7 @@ class CoachChatController extends ChangeNotifier {
     );
     _conversations[index] = updated;
     _conversations.sort(_conversationOrder);
-    notifyListeners();
+    _notify();
     if (_persist) await LocalStore.writeCoachConversation(updated);
   }
 
@@ -459,7 +480,7 @@ class CoachChatController extends ChangeNotifier {
         await LocalStore.removeCoachMessage(message.id);
       }
     }
-    notifyListeners();
+    _notify();
     await _dispatch(_messages[index]);
   }
 
@@ -558,20 +579,20 @@ class CoachChatController extends ChangeNotifier {
     if (_briefingGenerating) return;
     if (!await ensureDisclosureAccepted()) {
       _awaitingDisclosure = true;
-      notifyListeners();
+      _notify();
       return;
     }
     _awaitingDisclosure = false;
     final provider = activeProvider;
     if (provider == null) {
       _briefingError = 'no_provider';
-      notifyListeners();
+      _notify();
       return;
     }
 
     _briefingGenerating = true;
     _briefingError = null;
-    notifyListeners();
+    _notify();
     try {
       final contextJson = _contextJson();
       final fingerprint = _fingerprintOf(contextJson);
@@ -621,7 +642,7 @@ class CoachChatController extends ChangeNotifier {
       _briefingError = CoachErrorKind.generic.name;
     } finally {
       _briefingGenerating = false;
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -629,7 +650,7 @@ class CoachChatController extends ChangeNotifier {
   Future<void> clearReports() async {
     final ids = [for (final r in _reports) r.id];
     _reports.clear();
-    notifyListeners();
+    _notify();
     if (_persist && ids.isNotEmpty) {
       await LocalStore.removeCoachReports(ids);
     }
@@ -645,7 +666,7 @@ class CoachChatController extends ChangeNotifier {
       ..sort(_conversationOrder);
     _lastError = null;
     _ensureActiveConversation();
-    notifyListeners();
+    _notify();
   }
 
   // ---- internals ------------------------------------------------------------
@@ -659,7 +680,7 @@ class CoachChatController extends ChangeNotifier {
     _stream = StringBuffer();
     _streamingText = '';
     _lastError = null;
-    notifyListeners();
+    _notify();
 
     try {
       final client = await _resolveClient(provider);
@@ -677,7 +698,7 @@ class CoachChatController extends ChangeNotifier {
           if (generation != _generation || _stopped) return;
           _stream.write(delta);
           _streamingText = _stream.toString();
-          notifyListeners();
+          _notify();
         },
       );
       if (generation != _generation) return;
@@ -805,7 +826,7 @@ class CoachChatController extends ChangeNotifier {
     _messages.sort(_messageOrder);
     _streamingText = null;
     _isSending = false;
-    notifyListeners();
+    _notify();
     // Awaited: callers (send/retry/generateBriefing) complete only after
     // the row is durable, so tests and sync see a consistent store.
     if (_persist) await LocalStore.writeCoachMessage(message);
@@ -820,7 +841,7 @@ class CoachChatController extends ChangeNotifier {
       _messages.add(message);
       _messages.sort(_messageOrder);
     }
-    notifyListeners();
+    _notify();
     if (_persist) await LocalStore.writeCoachMessage(message);
   }
 

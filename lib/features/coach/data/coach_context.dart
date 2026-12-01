@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:streak/core/extensions/date_extensions.dart';
 import 'package:streak/features/coach/data/coach_weight_trend.dart';
 import 'package:streak/features/fuel/data/fuel_dates.dart';
 import 'package:streak/features/fuel/data/nutrition_target.dart';
@@ -372,6 +373,41 @@ int _ageYears(String birthDate, DateTime today) {
 String _clip(String value, [int max = _maxNameChars]) =>
     value.length <= max ? value : value.substring(0, max);
 
+/// plus: audit D1 — day keys reach the coach boundary in BOTH stored
+/// formats: Plus fuel records use 'YYYY-MM-DD' while upstream habit
+/// notes/completions use 'DD-MM-YYYY'. Everything the model sees is
+/// normalized to ISO here — callers may pass either, and unparseable
+/// values normalize to null so they are dropped rather than leaked.
+final _upstreamDayKeyPattern = RegExp(r'^\d{2}-\d{2}-\d{4}$');
+
+String? _isoDayKey(String raw) {
+  if (isFuelDayKey(raw)) return raw;
+  if (_upstreamDayKeyPattern.hasMatch(raw)) {
+    try {
+      return fuelDayKey(parseDayKey(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
+/// Returns [target] with [NutritionTarget.effectiveFrom] normalized to
+/// ISO, or the same instance when it already is.
+NutritionTarget _isoTarget(NutritionTarget target) {
+  final iso = _isoDayKey(target.effectiveFrom);
+  if (iso == null || iso == target.effectiveFrom) return target;
+  return NutritionTarget(
+    id: target.id,
+    effectiveFrom: iso,
+    calories: target.calories,
+    proteinG: target.proteinG,
+    carbsG: target.carbsG,
+    fatG: target.fatG,
+    createdAt: target.createdAt,
+  );
+}
+
 /// Builds the bounded, versioned coach context.
 ///
 /// Sections (each leaf group carries `"basis": "recorded" | "estimate"`):
@@ -412,6 +448,18 @@ CoachContext buildCoachContext({
   final todayKey = fuelDayKey(today);
   final base = DateTime(today.year, today.month, today.day);
 
+  // plus: audit D1 — normalize every caller-supplied day key to ISO
+  // once, up front, so resolution, window matching, sorting and the
+  // emitted JSON all agree regardless of which format the caller read
+  // from storage.
+  final nutritionTargets = [
+    for (final t in input.targets) _isoTarget(t),
+  ];
+  final dailyWeights = {
+    for (final e in input.dailyWeights.entries)
+      if (_isoDayKey(e.key) case final key?) key: e.value,
+  };
+
   Map<String, Object?>? profile;
   final p = input.profile;
   if (p != null) {
@@ -426,7 +474,8 @@ CoachContext buildCoachContext({
     };
   }
 
-  final currentTarget = resolveNutritionTarget(input.targets, todayKey);
+  final currentTarget =
+      resolveNutritionTarget(nutritionTargets, todayKey);
   final targets = currentTarget == null
       ? null
       : {
@@ -444,12 +493,14 @@ CoachContext buildCoachContext({
       'latest_weigh_in': {
         'basis': 'recorded',
         'kg': input.latestWeight!.weightKg,
-        'local_date': input.latestWeight!.localDate,
+        'local_date':
+            _isoDayKey(input.latestWeight!.localDate) ??
+                input.latestWeight!.localDate,
       },
     if (input.average7dKg != null)
       'average_7d_kg': {'basis': 'recorded', 'value': input.average7dKg},
     'trend_28d': () {
-      final trend = analyzeWeightTrend(input.dailyWeights, today: base);
+      final trend = analyzeWeightTrend(dailyWeights, today: base);
       return {
         'basis': 'estimate',
         'slope_kg_per_week': trend.slopeKgPerWeek,
@@ -462,7 +513,10 @@ CoachContext buildCoachContext({
   };
 
   // ---- nutrition: last 7 days -------------------------------------------
-  final byDay = {for (final d in input.nutritionDays) d.localDate: d};
+  final byDay = {
+    for (final d in input.nutritionDays)
+      _isoDayKey(d.localDate) ?? d.localDate: d,
+  };
   final windowKeys = [
     for (var i = _nutritionWindowDays - 1; i >= 0; i--)
       fuelDayKey(DateTime(base.year, base.month, base.day - i)),
@@ -491,7 +545,8 @@ CoachContext buildCoachContext({
 
     // §2.5: each marked day is compared with the target in effect THAT
     // day, not today's target.
-    final dayTarget = resolveNutritionTarget(input.targets, key);
+    final dayTarget =
+        resolveNutritionTarget(nutritionTargets, key);
     if (dayTarget != null && dayTarget.calories > 0) {
       if (day.kcal < dayTarget.calories * 0.75) lowIntakeDays++;
     }
@@ -509,7 +564,7 @@ CoachContext buildCoachContext({
   }
 
   final lowIntake = lowIntakeDays >= 3;
-  final trend = analyzeWeightTrend(input.dailyWeights, today: base);
+  final trend = analyzeWeightTrend(dailyWeights, today: base);
 
   final nutrition = <String, Object?>{
     'basis': 'recorded',
@@ -562,12 +617,17 @@ CoachContext buildCoachContext({
         if (isDone) done++;
       }
       // Day notes inside the same 7-day window, newest first — the cap
-      // trims the oldest notes before anything else gives way.
+      // trims the oldest notes before anything else gives way. Note
+      // dates arrive in either stored format; _isoDayKey normalizes
+      // once so filter, sort and the emitted 'date' all agree (D1).
+      final noteDates = [
+        for (final n in habit.notes) _isoDayKey(n.date),
+      ];
       final noted = [
         for (var i = 0; i < habit.notes.length; i++)
-          if (windowSet.contains(habit.notes[i].date)) i,
+          if (noteDates[i] != null && windowSet.contains(noteDates[i]!)) i,
       ]..sort((a, b) {
-          final byDate = habit.notes[b].date.compareTo(habit.notes[a].date);
+          final byDate = noteDates[b]!.compareTo(noteDates[a]!);
           return byDate != 0 ? byDate : a.compareTo(b);
         });
       habitEntries.add({
@@ -584,7 +644,7 @@ CoachContext buildCoachContext({
         if (noted.isNotEmpty)
           'notes': [
             for (final i in noted.take(_maxHabitNotes))
-              {'date': habit.notes[i].date, 'text': _clip(habit.notes[i].text, _maxNoteChars)},
+              {'date': noteDates[i], 'text': _clip(habit.notes[i].text, _maxNoteChars)},
           ],
       });
     }
@@ -616,12 +676,12 @@ CoachContext buildCoachContext({
         continue;
       }
       if (open.length >= _maxOpenTodos) continue;
+      final due = todo.dueDate == null ? null : _isoDayKey(todo.dueDate!);
       open.add({
         'title': _clip(todo.title, _maxTodoTitleChars),
         if (todo.notes.trim().isNotEmpty)
           'notes': _clip(todo.notes.trim(), _maxTodoBodyChars),
-        if (todo.dueDate != null && todo.dueDate!.isNotEmpty)
-          'due': todo.dueDate,
+        if (due != null && due.isNotEmpty) 'due': due,
         if (todo.tags.isNotEmpty)
           'tags': [
             for (final tag in todo.tags.take(_maxTodoTags)) _clip(tag, 24),

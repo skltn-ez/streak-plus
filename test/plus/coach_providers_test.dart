@@ -269,6 +269,28 @@ void main() {
       // Key still not cached anywhere.
       _expectNoSecretAnywhere(_secret);
     });
+
+    test('clientFor caches one client per provider; reload rebuilds',
+        () async {
+      final keys = _MemoryKeyStore();
+      final controller = CoachProvidersController(keyStore: keys);
+      final provider = await controller.addProvider(
+        name: 'A',
+        baseUrl: 'https://a.example.com/v1',
+        model: 'm-x',
+        apiKey: _secret,
+      );
+
+      // Same provider → same client (no per-send http.Client leak).
+      final first = await controller.clientFor(provider);
+      final second = await controller.clientFor(provider);
+      expect(identical(first, second), isTrue);
+
+      // reload() drops the cache → the next call builds a fresh client.
+      controller.reload();
+      final third = await controller.clientFor(provider);
+      expect(identical(first, third), isFalse);
+    });
   });
 
   group('coach settings', () {

@@ -101,6 +101,19 @@ class CalendarController extends ChangeNotifier {
     return null;
   }
 
+  /// plus: audit C2 — monotonic request token. Every public async entry
+  /// point ([refresh], [loadEvents], [loadTimetable], [setEnabled],
+  /// [retryAccess] via those) claims the next sequence; a continuation
+  /// only applies state while it is still the newest request, so an
+  /// older `listEvents` can never repopulate state after a newer
+  /// refresh/retry started (rapid enable→disable→enable, resume
+  /// overlapping a manual retry).
+  int _requestSeq = 0;
+
+  int _nextSeq() => ++_requestSeq;
+
+  bool _isCurrent(int seq) => seq == _requestSeq;
+
   // ---- timetable discovery -------------------------------------------------
 
   List<Event> get timetableEvents => _timetableEvents;
@@ -113,7 +126,13 @@ class CalendarController extends ChangeNotifier {
   /// timetable page can discover existing classes. Independent of the
   /// "show events from" selection — the timetable calendar is always its
   /// own source. [today] is injectable for tests.
-  Future<void> loadTimetable({DateTime? today}) async {
+  Future<void> loadTimetable({DateTime? today}) =>
+      _loadTimetable(_nextSeq(), today: today);
+
+  Future<void> _loadTimetable(int seq, {DateTime? today}) async {
+    // plus: refresh() may hand us an already-superseded seq — never
+    // mutate state for a stale request (audit C2).
+    if (!_isCurrent(seq)) return;
     final id = _uniCalendarId;
     _timetableCalendarId = id;
     if (!_enabled ||
@@ -135,16 +154,21 @@ class CalendarController extends ChangeNotifier {
     _timetableError = null;
     notifyListeners();
     try {
-      _timetableEvents = await _repository.listEvents(
+      final events = await _repository.listEvents(
         window.start,
         window.end,
         calendarIds: [id],
       );
+      // plus: a newer request superseded this one — drop the result.
+      if (!_isCurrent(seq)) return;
+      _timetableEvents = events;
     } on CalendarException catch (e) {
+      if (!_isCurrent(seq)) return;
       _timetableEvents = const [];
       _timetableError = e.kind.name;
       _notePermissionDenied(e);
     }
+    if (!_isCurrent(seq)) return;
     _timetableLoading = false;
     notifyListeners();
   }
@@ -169,26 +193,32 @@ class CalendarController extends ChangeNotifier {
   /// the result is [CalendarPermissionStatus.granted] — a denial keeps the
   /// feature off and [permission] carries the state for the UI.
   Future<void> setEnabled(bool on) async {
+    final seq = _nextSeq();
     if (!on) {
       _enabled = false;
+      // plus: an in-flight load must not keep spinning after disable.
+      _eventsLoading = false;
       await _persistSettings();
-      notifyListeners();
+      if (_isCurrent(seq)) notifyListeners();
       return;
     }
     final CalendarPermissionStatus status;
     try {
       status = await _repository.requestPermission();
     } on CalendarException catch (e) {
+      if (!_isCurrent(seq)) return;
       _eventsError = e.kind.name;
       _enabled = false;
       await _persistSettings();
-      notifyListeners();
+      if (_isCurrent(seq)) notifyListeners();
       return;
     }
+    if (!_isCurrent(seq)) return;
     _permission = status;
     _permissionVerified = true;
     _enabled = status == CalendarPermissionStatus.granted;
     await _persistSettings();
+    if (!_isCurrent(seq)) return;
     if (_enabled) {
       await refresh();
     } else {
@@ -237,40 +267,49 @@ class CalendarController extends ChangeNotifier {
   /// class-event health. No-op while the feature is disabled — calendar
   /// access is never touched when the user hasn't opted in.
   Future<void> refresh() async {
+    final seq = _nextSeq();
     if (!_enabled) {
       notifyListeners();
       return;
     }
+    final CalendarPermissionStatus status;
     try {
-      _permission = await _repository.permissionStatus();
-      _permissionVerified = true;
+      status = await _repository.permissionStatus();
     } on CalendarException catch (e) {
+      if (!_isCurrent(seq)) return;
       _eventsError = e.kind.name;
       _notePermissionDenied(e);
       notifyListeners();
       return;
     }
+    if (!_isCurrent(seq)) return;
+    _permission = status;
+    _permissionVerified = true;
     if (_permission != CalendarPermissionStatus.granted) {
       _calendars = const [];
       _events = const [];
+      _eventsLoading = false;
       notifyListeners();
       return;
     }
     try {
-      _calendars = await _repository.listCalendars();
+      final calendars = await _repository.listCalendars();
+      if (!_isCurrent(seq)) return;
+      _calendars = calendars;
     } on CalendarException catch (e) {
+      if (!_isCurrent(seq)) return;
       _eventsError = e.kind.name;
       _notePermissionDenied(e);
       notifyListeners();
       return;
     }
     if (_eventsStart != null && _eventsEnd != null) {
-      await loadEvents(_eventsStart!, _eventsEnd!);
+      await _loadEvents(_eventsStart!, _eventsEnd!, seq);
     } else {
       notifyListeners();
     }
-    await checkClassEvents();
-    await loadTimetable();
+    await _checkClassEvents(seq);
+    await _loadTimetable(seq);
   }
 
   // ---- calendars ------------------------------------------------------------
@@ -315,7 +354,17 @@ class CalendarController extends ChangeNotifier {
   /// Loads events overlapping the half-open range [start, end) from the
   /// selected calendars (all of them when nothing is selected). Failures
   /// land in [eventsError]; CalendarException never escapes.
-  Future<void> loadEvents(DateTime start, DateTime end) async {
+  Future<void> loadEvents(DateTime start, DateTime end) =>
+      _loadEvents(start, end, _nextSeq());
+
+  Future<void> _loadEvents(
+    DateTime start,
+    DateTime end,
+    int seq,
+  ) async {
+    // plus: refresh() may hand us an already-superseded seq — never
+    // mutate state for a stale request (audit C2).
+    if (!_isCurrent(seq)) return;
     _eventsStart = start;
     _eventsEnd = end;
     if (!_enabled || _permission != CalendarPermissionStatus.granted) {
@@ -337,16 +386,22 @@ class CalendarController extends ChangeNotifier {
     _eventsError = null;
     notifyListeners();
     try {
-      _events = await _repository.listEvents(
+      final events = await _repository.listEvents(
         start,
         end,
         calendarIds: _showAllCalendars ? null : _selectedCalendarIds.toList(),
       );
+      // plus: a newer request superseded this one — drop the result.
+      if (!_isCurrent(seq)) return;
+      _events = events;
+      _eventsError = null;
     } on CalendarException catch (e) {
+      if (!_isCurrent(seq)) return;
       _events = const [];
       _eventsError = e.kind.name;
       _notePermissionDenied(e);
     }
+    if (!_isCurrent(seq)) return;
     _eventsLoading = false;
     notifyListeners();
   }
@@ -526,11 +581,17 @@ class CalendarController extends ChangeNotifier {
         recurrenceRule: cls.recurrenceRule,
       );
 
+  /// Public entry (timetable page, tests): own request token so a
+  /// standalone check can't be superseded mid-flight by refresh().
+  Future<void> checkClassEvents() => _checkClassEvents(_nextSeq());
+
   /// Flags classes whose mapped event vanished from the provider
   /// (deleted in Google Calendar) and heals the flag when it reappears.
   /// One getEvent per class with an eventId — cheap enough for refresh()
   /// and the timetable page. Provider failures leave flags untouched.
-  Future<void> checkClassEvents() async {
+  /// plus: [seq] is the owning request's token — a stale check stops
+  /// before writing flags a newer request may contradict (audit C2).
+  Future<void> _checkClassEvents(int seq) async {
     var changed = false;
     for (var i = 0; i < _classes.length; i++) {
       final cls = _classes[i];
@@ -542,6 +603,7 @@ class CalendarController extends ChangeNotifier {
       } on CalendarException {
         continue;
       }
+      if (!_isCurrent(seq)) return;
       final missing = event == null;
       if (missing != cls.eventMissing) {
         _classes[i] = cls.copyWith(eventMissing: missing);

@@ -682,4 +682,33 @@ void main() {
       expect((open.single as Map)['tags'], ['grocery']);
     });
   });
+
+  group('dispose (audit C1)', () {
+    test('mid-send dispose drops the late reply without throwing',
+        () async {
+      final providers = await _seedProviders();
+      final fake = _FakeCoachClient();
+      fake.hold = Completer<CoachReply>();
+      final controller = _controller(providers, fake);
+
+      final sendFuture = controller.send('hi');
+      // Wait until the dispatch is parked inside client.chat.
+      for (var i = 0; i < 200 && fake.requests.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(fake.requests, hasLength(1));
+
+      controller.dispose();
+      fake.hold!.complete(const CoachReply(text: 'late reply'));
+      await sendFuture;
+
+      // The dead controller never recorded the assistant turn and
+      // post-dispose notifies are silently dropped (no throw).
+      expect(
+        controller.messages.where((m) => m.isAssistant),
+        isEmpty,
+      );
+      controller.reload(); // post-dispose notify is a no-op, not a throw
+    });
+  });
 }

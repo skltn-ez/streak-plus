@@ -108,6 +108,13 @@ class CoachClient {
   /// Budget for [testConnection].
   final Duration testTimeout;
 
+  /// Releases the underlying [http.Client]'s connection pool. The owning
+  /// `CoachProvidersController` caches one client per provider and closes
+  /// it on provider delete/edit/reload/dispose — a closed client must
+  /// not be reused (audit S1: one client per message used to leak a pool
+  /// to GC on every send).
+  void close() => _client.close();
+
   Uri get _endpoint => Uri.parse('$_baseUrl/chat/completions');
 
   String get _key {

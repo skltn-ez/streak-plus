@@ -25,8 +25,26 @@ class CoachProvidersController extends ChangeNotifier {
 
   final SecureKeyStore _keys;
 
+  /// plus: one [CoachClient] per provider, reused across sends — each
+  /// client owns an http.Client connection pool, so creating one per
+  /// message leaked a pool to GC every send (audit S1). The entry is
+  /// rebuilt when baseUrl/model/key change and closed on delete,
+  /// [reload] and [dispose].
+  final Map<String, ({String baseUrl, String model, String key, CoachClient client})>
+      _clients = {};
+
   late List<CoachProvider> _providers;
   late CoachSettings _settings;
+
+  /// plus: notifies only while alive — ChangeNotifier.notifyListeners
+  /// throws once disposed, and reload() can still fire from folder-sync
+  /// listeners after the provider tree is gone (same lifecycle guard
+  /// as audit C1).
+  bool _disposed = false;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
 
   // ---- state --------------------------------------------------------------
 
@@ -82,7 +100,7 @@ class CoachProvidersController extends ChangeNotifier {
           shareFocusWithCoach ?? _settings.shareFocusWithCoach,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
-    notifyListeners();
+    _notify();
     await LocalStore.writeCoachSettings(_settings);
   }
 
@@ -113,7 +131,7 @@ class CoachProvidersController extends ChangeNotifier {
       disclosureAcceptedAt: DateTime.now().millisecondsSinceEpoch,
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
-    notifyListeners();
+    _notify();
     await LocalStore.writeCoachSettings(_settings);
   }
 
@@ -153,7 +171,7 @@ class CoachProvidersController extends ChangeNotifier {
         : provider;
     _providers.add(saved);
     _providers.sort(_order);
-    notifyListeners();
+    _notify();
     await _keys.writeKey(saved.id, apiKey.trim());
     await LocalStore.writeCoachProvider(saved);
     return saved;
@@ -194,7 +212,7 @@ class CoachProvidersController extends ChangeNotifier {
     );
     _providers[index] = updated;
     _providers.sort(_order);
-    notifyListeners();
+    _notify();
     await LocalStore.writeCoachProvider(updated);
     final key = apiKey?.trim();
     if (key != null && key.isNotEmpty) {
@@ -207,7 +225,8 @@ class CoachProvidersController extends ChangeNotifier {
     final before = _providers.length;
     _providers.removeWhere((p) => p.id == id);
     if (_providers.length == before) return;
-    notifyListeners();
+    _clients.remove(id)?.client.close();
+    _notify();
     await LocalStore.removeCoachProvider(id);
     await _keys.deleteKey(id);
   }
@@ -227,28 +246,60 @@ class CoachProvidersController extends ChangeNotifier {
     }
     if (changed.isEmpty) return;
     _providers.sort(_order);
-    notifyListeners();
+    _notify();
     await LocalStore.writeCoachProviders(changed);
   }
 
   /// A configured [CoachClient] for [provider], or null when no API key
-  /// is stored for it. The key is read from secure storage at call time
-  /// and handed to the client as a getter — it is never cached here.
+  /// is stored for it. Clients are cached per provider id and rebuilt
+  /// when baseUrl/model/key change — the key is read from secure storage
+  /// at call time and handed to the client as a getter, never cached
+  /// outside the client entry itself.
   Future<CoachClient?> clientFor(CoachProvider provider) async {
     final key = await _keys.readKey(provider.id);
     if (key == null || key.trim().isEmpty) return null;
-    return CoachClient(
+    final cached = _clients[provider.id];
+    if (cached != null &&
+        cached.baseUrl == provider.baseUrl &&
+        cached.model == provider.model &&
+        cached.key == key) {
+      return cached.client;
+    }
+    cached?.client.close();
+    final client = CoachClient(
       baseUrl: provider.baseUrl,
       model: provider.model,
       apiKey: () => key,
     );
+    _clients[provider.id] = (
+      baseUrl: provider.baseUrl,
+      model: provider.model,
+      key: key,
+      client: client,
+    );
+    return client;
   }
 
-  /// Reloads both stores (e.g. after a folder-sync pull).
+  /// Reloads both stores (e.g. after a folder-sync pull). Cached clients
+  /// are dropped — provider records may have changed underneath them.
   void reload() {
+    for (final entry in _clients.values) {
+      entry.client.close();
+    }
+    _clients.clear();
     _providers = LocalStore.readCoachProviders()..sort(_order);
     _settings = LocalStore.readCoachSettings() ?? const CoachSettings();
-    notifyListeners();
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final entry in _clients.values) {
+      entry.client.close();
+    }
+    _clients.clear();
+    super.dispose();
   }
 
   static int _order(CoachProvider a, CoachProvider b) {
