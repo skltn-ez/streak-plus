@@ -39,6 +39,13 @@ does and adds fitness, nutrition, a wallet and an AI coach.
 - Every finished task/phase ends with: analyze + test green → release APK → device install
   attempt → push to `origin`.
 
+## GitHub Releases
+- After analyze + FULL test green and the release APK is built, publish the arm64 APK as a
+  prerelease on **skltn-ez/streak-plus** (never InlitX/streak):
+  `gh release create plus-<YYYYMMDD-HHMM> build\app\outputs\flutter-apk\app-arm64-v8a-release.apk --repo skltn-ez/streak-plus --title "Streak+ <YYYY-MM-DD HH:MM>" --notes "<3–6 line summary>" --prerelease`
+- Release-signed APKs from green builds only. Publish even if the phone install fails —
+  log the install error in the report and still create the release.
+
 ## Fork discipline (keeps upstream merges painless)
 - New features live in their own folders: `lib/features/<feature>/{data,state,pages,widgets}`,
   new services in `lib/services/plus/`, tests in `test/plus/`.
