@@ -19,6 +19,7 @@ import 'package:streak/features/coach/data/coach_conversation.dart';
 import 'package:streak/features/coach/data/coach_provider.dart';
 import 'package:streak/features/coach/data/coach_settings.dart';
 import 'package:streak/features/coach/state/coach_chat_controller.dart';
+import 'package:streak/features/coach/widgets/coach_kit.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
 import 'package:streak/features/fuel/widgets/fuel_kit.dart';
 import 'package:streak/features/settings/widgets/minimal_settings_widgets.dart';
@@ -886,18 +887,38 @@ class _HistoryList extends StatelessWidget {
 
   String _subtitle(BuildContext context, CoachConversation c, int count) {
     final l10n = context.l10n;
-    final locale = Localizations.localeOf(context).toString();
-    final date = DateFormat.yMMMd(locale).format(
-      DateTime.fromMillisecondsSinceEpoch(c.updatedAtMs),
-    );
-    return '$date · ${l10n.plus_coach_messages_count(count)}';
+    // plus: a corrupt timestamp must not take the whole history list
+    // down — fall back to the message count alone.
+    try {
+      final locale = Localizations.localeOf(context).toString();
+      final date = DateFormat.yMMMd(locale).format(
+        DateTime.fromMillisecondsSinceEpoch(c.updatedAtMs),
+      );
+      return '$date · ${l10n.plus_coach_messages_count(count)}';
+    } catch (_) {
+      return l10n.plus_coach_messages_count(count);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final controller = context.watch<CoachChatController>();
-    final conversations = controller.conversations;
+    // plus: error boundary — one bad record must never blank the chat
+    // history; the card offers tap-to-retry via controller.reload().
+    final CoachChatController controller;
+    final List<CoachConversation> conversations;
+    try {
+      controller = context.watch<CoachChatController>();
+      conversations = controller.conversations;
+    } catch (error) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: CoachLoadErrorCard(
+          error: error,
+          onRetry: () => context.read<CoachChatController>().reload(),
+        ),
+      );
+    }
 
     if (conversations.isEmpty) {
       return FuelCard(

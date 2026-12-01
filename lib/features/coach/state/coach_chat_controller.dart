@@ -539,8 +539,17 @@ class CoachChatController extends ChangeNotifier {
   /// True when the stored fingerprint no longer matches a freshly built
   /// context — pure computation, never a request. The UI offers
   /// "Refresh"; generation still only happens on an explicit tap.
-  bool isBriefingStale(CoachReport report) =>
-      report.contextFingerprint != _fingerprint();
+  ///
+  /// plus: building the context walks every Plus store — a single bad
+  /// record must not crash the briefing card (this runs inside build),
+  /// so failures degrade to "not stale"; sends surface the real error.
+  bool isBriefingStale(CoachReport report) {
+    try {
+      return report.contextFingerprint != _fingerprint();
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Generates today's briefing on demand (button tap only — rendering
   /// never triggers this). Stores a new [CoachReport]; on provider error
@@ -891,10 +900,17 @@ class CoachChatController extends ChangeNotifier {
     // shares (habit notes, done todos, nutrition).
     final windowStart = DateTime(base.year, base.month, base.day - 6);
 
-    // Day notes grouped per habit, inside the window only.
+    // Day notes grouped per habit, inside the window only. A malformed
+    // stored date must never take the snapshot (and with it the whole
+    // coach UI) down — skip the note instead.
     final notesByHabit = <String, List<CoachHabitNoteInput>>{};
     for (final note in _notes?.all ?? const []) {
-      final day = parseDayKey(note.date);
+      final DateTime day;
+      try {
+        day = parseDayKey(note.date);
+      } catch (_) {
+        continue;
+      }
       final dayDate = DateTime(day.year, day.month, day.day);
       if (dayDate.isBefore(windowStart) || dayDate.isAfter(base)) continue;
       if (note.text.trim().isEmpty) continue;

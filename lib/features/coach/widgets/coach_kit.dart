@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:streak/app/theme/app_tokens.dart';
 import 'package:streak/core/i18n/l10n.dart';
 import 'package:streak/core/widgets/app_confirm_dialog.dart';
+import 'package:streak/core/widgets/sheet_type.dart';
 import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
 
@@ -76,6 +78,75 @@ Future<void> sendCoachMessage(
   final accepted = await showCoachDisclosure(context, controller);
   if (accepted && context.mounted) {
     await controller.send(text);
+  }
+}
+
+/// plus: scoped error boundary content for the coach surfaces. Shown
+/// instead of the release-mode grey ErrorWidget when stored coach data
+/// fails to load or render — one bad record must never blank the chat
+/// or the history list. Tap anywhere retries via [onRetry] (typically
+/// `CoachChatController.reload`). [error] is shown as a small detail
+/// line; in release builds its toString may be terse, the full report
+/// still reaches logcat via the FlutterError hook in main().
+class CoachLoadErrorCard extends StatelessWidget {
+  const CoachLoadErrorCard({
+    super.key,
+    required this.onRetry,
+    this.error,
+  });
+
+  final VoidCallback onRetry;
+  final Object? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.triangleAlert,
+              size: 30,
+              color: context.tokens.muted,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              l10n.plus_coach_load_error_title,
+              textAlign: TextAlign.center,
+              style: sheetHeadingStyle(context, size: 16),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.plus_coach_load_error_hint,
+              textAlign: TextAlign.center,
+              style: sheetBodyStyle(context, color: context.tokens.muted),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                '$error',
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: sheetBodyStyle(context, size: 11),
+              ),
+            ],
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(LucideIcons.rotateCcw, size: 15),
+              label: Text(l10n.plus_coach_retry),
+              style: TextButton.styleFrom(
+                foregroundColor: context.colors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

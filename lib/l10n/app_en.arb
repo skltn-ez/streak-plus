@@ -2203,6 +2203,8 @@
   "plus_coach_send": "Send",
   "plus_coach_stop": "Stop",
   "plus_coach_retry": "Retry",
+  "plus_coach_load_error_title": "Couldn't load chats",
+  "plus_coach_load_error_hint": "Something went wrong reading your chats. Tap to try again.",
   "plus_coach_thinking": "{name} is thinking…",
   "@plus_coach_thinking": {
     "placeholders": {

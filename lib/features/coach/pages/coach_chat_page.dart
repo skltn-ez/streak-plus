@@ -235,8 +235,19 @@ class _CoachChatViewState extends State<CoachChatView> {
     if (!controller.hasProvider) {
       return _NoProvider(l10n: l10n);
     }
-    final messages = controller.messages;
-    final streaming = controller.streamingText;
+    // plus: error boundary — a failure reading/rendering stored chats
+    // shows a retry card instead of the release-mode grey ErrorWidget.
+    final List<CoachChatMessage> messages;
+    final String? streaming;
+    try {
+      messages = controller.messages;
+      streaming = controller.streamingText;
+    } catch (error) {
+      return CoachLoadErrorCard(
+        error: error,
+        onRetry: controller.reload,
+      );
+    }
     final empty =
         messages.isEmpty && !controller.isSending && streaming == null;
 

@@ -58,6 +58,19 @@ import 'package:streak/services/widget_action_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // plus: in release mode FlutterError.dumpErrorToConsole can fail while
+  // formatting diagnostics ("Another exception was thrown: Instance of
+  // 'DiagnosticsProperty<void>'"), hiding the real error. Log the raw
+  // exception + stack first, then delegate to the default handler.
+  final previousOnError = FlutterError.onError;
+  FlutterError.onError = (details) {
+    try {
+      debugPrint('═══ FlutterError: ${details.exceptionAsString()}');
+      final stack = details.stack;
+      if (stack != null) debugPrintStack(stackTrace: stack);
+    } catch (_) {}
+    previousOnError?.call(details);
+  };
   LicenseRegistry.addLicense(
     () => Stream.value(
       const LicenseEntryWithLineBreaks(
