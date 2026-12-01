@@ -245,6 +245,11 @@ void _run() {
             return controller;
           },
         ),
+        // plus: phase-calendar — device calendar + class timetable.
+        // Declared BEFORE the coach providers: CoachChatController's
+        // create reads it via context.read, and provider only resolves
+        // dependencies listed earlier in this MultiProvider.
+        ChangeNotifierProvider(create: (_) => CalendarController()),
         // plus: phase 4 coach — providers/settings first, then the chat
         // controller which snapshots all of them for the context JSON.
         ChangeNotifierProvider(create: (_) => CoachProvidersController()),
@@ -262,8 +267,6 @@ void _run() {
             focus: context.read<FocusController>(),
           ),
         ),
-        // plus: phase-calendar — device calendar + class timetable.
-        ChangeNotifierProvider(create: (_) => CalendarController()),
       ],
       child: DeskIslandHost.supported
           ? const DeskIslandViews(app: StreakApp())

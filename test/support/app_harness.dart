@@ -26,6 +26,7 @@ import 'package:streak/features/habits/state/habits_controller.dart';
 import 'package:streak/features/habits/state/notes_controller.dart';
 import 'package:streak/features/island/state/island_controller.dart';
 // plus: phase 4 coach
+import 'package:streak/features/calendar/state/calendar_controller.dart';
 import 'package:streak/features/coach/state/coach_chat_controller.dart';
 import 'package:streak/features/coach/state/coach_providers_controller.dart';
 import 'package:streak/features/settings/state/settings_controller.dart';
@@ -225,6 +226,10 @@ Future<void> pumpScreen(
         ChangeNotifierProvider(create: (_) => NutritionController()),
         // plus: phase 3 wallet
         ChangeNotifierProvider(create: (_) => WalletController()),
+        // plus: calendar must precede CoachChatController — its create
+        // reads it via context.read (provider order matters, see
+        // main.dart); mirrors main.dart ordering.
+        ChangeNotifierProvider(create: (_) => CalendarController()),
         // plus: phase 4 coach — mirrors main.dart.
         ChangeNotifierProvider(create: (_) => CoachProvidersController()),
         ChangeNotifierProvider(
@@ -237,6 +242,7 @@ Future<void> pumpScreen(
             // plus: context expansion
             todos: context.read<TodosController>(),
             notes: context.read<NotesController>(),
+            calendar: context.read<CalendarController>(),
             focus: context.read<FocusController>(),
           ),
         ),
