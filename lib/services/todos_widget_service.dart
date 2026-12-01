@@ -13,7 +13,9 @@ import 'package:streak/services/home_widget_service.dart';
 class TodosWidgetService {
   const TodosWidgetService._();
 
-  static const _provider = 'TodosWidgetProvider';
+  // plus: public so widget_providers_test can assert it against the
+  // manifest; qualifiedAndroidName pins the com.streak.app namespace.
+  static const provider = 'TodosWidgetProvider';
 
   static const _maxTodos = 40;
 
@@ -39,7 +41,12 @@ class TodosWidgetService {
       // we awaited (test teardown).
       if (!LocalStore.boxesOpen) return;
       await HomeWidget.saveWidgetData<String>('todos_data', _encode(todos));
-      await HomeWidget.updateWidget(androidName: _provider, iOSName: _provider);
+      await HomeWidget.updateWidget(
+        androidName: provider,
+        iOSName: provider,
+        qualifiedAndroidName:
+            '${HomeWidgetService.androidPackage}.$provider',
+      );
     } catch (e) {
       debugPrint('To-do widget sync failed: $e');
     }

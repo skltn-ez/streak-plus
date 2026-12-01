@@ -18,7 +18,16 @@ import 'package:streak/services/widget_icon_service.dart';
 class HomeWidgetService {
   const HomeWidgetService._();
 
-  static const _providers = [
+  // plus: Kotlin widget providers live in the `com.streak.app` namespace
+  // (build.gradle.kts `namespace`), while applicationId is
+  // `com.sira.streakplus` — `androidName` alone resolves against the
+  // applicationId and throws ClassNotFoundException, so every
+  // updateWidget call must pass the fully qualified
+  // `qualifiedAndroidName`. Keep in sync with the gradle namespace;
+  // widget_providers_test asserts the match.
+  static const androidPackage = 'com.streak.app';
+
+  static const providers = [
     'HabitWidgetProvider',
     'TodayWidgetProvider',
     'StatsWidgetProvider',
@@ -177,8 +186,12 @@ class HomeWidgetService {
         'habits_data',
         _encode(habits, icons),
       );
-      for (final provider in _providers) {
-        await HomeWidget.updateWidget(androidName: provider, iOSName: provider);
+      for (final provider in providers) {
+        await HomeWidget.updateWidget(
+          androidName: provider,
+          iOSName: provider,
+          qualifiedAndroidName: '$androidPackage.$provider',
+        );
       }
     } catch (e) {
       debugPrint('Widget sync failed: $e');
@@ -201,8 +214,12 @@ class HomeWidgetService {
           'border': border,
         }),
       );
-      for (final provider in _providers) {
-        await HomeWidget.updateWidget(androidName: provider, iOSName: provider);
+      for (final provider in providers) {
+        await HomeWidget.updateWidget(
+          androidName: provider,
+          iOSName: provider,
+          qualifiedAndroidName: '$androidPackage.$provider',
+        );
       }
     } catch (_) {}
   }
